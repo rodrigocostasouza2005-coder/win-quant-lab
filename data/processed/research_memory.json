@@ -55,6 +55,47 @@
       "estado": "producao_nao_formalizada",
       "motivo_decisao": "Primeiro registro migrado para a memoria estruturada de pesquisa (Fase 0+1 do roadmap, docs/roadmap_autonomia_2026-11-29.md secao 6). E a unica estrategia implementada no pipeline hoje; nunca passou formalmente pelo ciclo RESEARCH->BACKTEST->VALIDATION->PAPER TRADING (isso e da Fase 3, fora de escopo aqui) -- ela 'e' o codigo de producao atual sem ter sido formalmente aprovada por criterio algum. Estatisticamente fragil: IC95% do win rate (Wilson, n=120) inclui 50% (46,08% a 63,61%); Sharpe por trade com IC95% incluindo zero (-0,156 a +0,202) -- nao e possivel rejeitar a hipotese de edge nulo com esta amostra. O circuit breaker de perdas consecutivas (Fase 1b) foi corrigido e funciona corretamente (dispara 8x no historico), mas nao vetou nenhum trade nesta amostra especifica (cooldown de 1 dia corrido sempre expira antes do proximo setup valido, dado sinais esparsos ~13x/ano) -- achado documentado, nao resolvido unilateralmente, fica para decisao futura do Rodrigo. Registrado como 'producao_nao_formalizada': continua rodando no pipeline, mas sem selo formal de aprovacao.",
       "data_registro": "2026-11-29T18:37:58.039118+00:00"
+    },
+    {
+      "id": 2,
+      "hipotese": "Position Manager real (stop ATR(14) 2x + saida por tempo maximo de 5 barras) em vez de holding fixo de 1 barra, sobre o mesmo setup de breakout/false breakout (N=20, filtro de volume 1.2x) ja registrado no experimento 1.",
+      "familia": "breakout_false_breakout",
+      "parametros": {
+        "n_lookback_breakout": 20,
+        "filtro_volume_multiplicador": 1.2,
+        "risco_por_operacao": 0.01,
+        "multiplicador_atr_stop": 2.0,
+        "periodo_atr": 14,
+        "max_barras_holding": 5,
+        "custo_fixo_pontos": 5.0,
+        "slippage_pontos": 2.0
+      },
+      "dataset_periodo": "2016-11 a 2026-11 (~8,9 anos), diario, 6 ativos (mesmo dataset do experimento 1)",
+      "versao_codigo": "75aba52",
+      "resultado_resumo": {
+        "n_trades": 83,
+        "win_rate": 0.5783,
+        "profit_factor": 1.53,
+        "expectancy_capital": 0.46,
+        "max_drawdown": -0.0023,
+        "sharpe_ratio_anualizado": 0.37,
+        "maior_sequencia_perdas": 4,
+        "distribuicao_motivo_saida": {
+          "tempo_maximo": 70,
+          "stop": 13
+        },
+        "monte_carlo_5000_cenarios": {
+          "retorno_p5": -0.001,
+          "retorno_p50": 0.0038,
+          "retorno_p95": 0.0089,
+          "drawdown_p5": -0.0038,
+          "drawdown_p50": -0.0018,
+          "drawdown_p95": -0.0009
+        }
+      },
+      "estado": "producao_nao_formalizada",
+      "motivo_decisao": "Position Manager substitui holding fixo de 1 barra/nao-deterministico (bugs identificados no roadmap). Resultado melhora nominalmente vs. experimento 1 (120 trades, win rate 55%, PF 1.10, Sharpe 0.089), mas amostra encolheu para 83 trades (posicoes ocupam mais dias por sinal) - leitura NAO e prova de edge, e um antes/depois honesto. IC95 do win rate ainda nao calculado formalmente (isso e trabalho da Fase 3 do roadmap - sistema de estados + criterios de promocao). Equity curve foi corrigida durante a auditoria desta fase para marcar a mercado posicoes abertas (bug encontrado: equity ficava flat durante holding, escondendo risco/distorcendo Sharpe e max drawdown) - numeros aqui registrados ja sao pos-correcao.",
+      "data_registro": "2026-11-29T20:13:36.236211+00:00"
     }
   ]
 }
