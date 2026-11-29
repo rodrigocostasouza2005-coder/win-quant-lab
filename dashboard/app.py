@@ -48,6 +48,37 @@ def carregar_backtest_summary() -> dict | None:
         return json.load(f)
 
 
+def _gerar_dados_se_ausentes() -> None:
+    """data/processed/*.json e regenerevel e fica fora do git (.gitignore) --
+    num deploy novo (ex: Streamlit Community Cloud), esses arquivos nao
+    existem ainda no container. Gera 1x, silenciosamente, na primeira
+    carga; chamadas seguintes reutilizam o arquivo ja gravado em disco.
+    Falha aqui NAO e fatal -- o dashboard cai de volta nas mensagens
+    "nenhum dado encontrado" ja existentes abaixo."""
+    if not SIM_STATE_PATH.exists():
+        try:
+            from engine.simulate import run_simulate
+
+            with st.spinner("Primeira carga: gerando sim_state.json (modo sombra)..."):
+                run_simulate()
+        except Exception as exc:  # noqa: BLE001 -- geracao e best-effort, nunca bloqueia o dashboard
+            st.caption(f"Nao foi possivel gerar sim_state.json automaticamente: {exc}")
+
+    if not BACKTEST_METRICS_PATH.exists():
+        try:
+            from pathlib import Path as _Path
+
+            from engine.backtest import _salvar_resumo_json, run_backtest
+
+            with st.spinner("Primeira carga: rodando backtest completo (pode levar 1-2 min)..."):
+                resultado = run_backtest()
+                _salvar_resumo_json(resultado, _Path(BACKTEST_METRICS_PATH))
+        except Exception as exc:  # noqa: BLE001
+            st.caption(f"Nao foi possivel gerar backtest_summary.json automaticamente: {exc}")
+
+
+_gerar_dados_se_ausentes()
+
 estado = carregar_sim_state()
 
 if estado is None:
