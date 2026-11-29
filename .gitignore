@@ -1,0 +1,12 @@
+__pycache__/
+*.pyc
+.pytest_cache/
+
+# Cache de dados e estado gerado -- regeneravel via engine/data_loader.py,
+# engine/backtest.py e engine/simulate.py. Nao versionar.
+data/raw/*.parquet
+data/processed/*.json
+
+# Ambiente virtual, se o usuario criar um
+.venv/
+venv/

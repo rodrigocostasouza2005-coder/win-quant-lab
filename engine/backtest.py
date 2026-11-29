@@ -1,0 +1,258 @@
+"""
+Motor de backtest: itera dia a dia sobre o historico comum dos 6 ativos,
+roda os 9 agentes em sequencia para cada dia, grava toda CommitteeDecision
+e simula um trade fictício no WIN (proxy ^BVSP) quando a acao e
+"comprar"/"vender".
+
+Custos aproximados (documentados, ajustaveis):
+- custo_fixo_pontos: aproxima corretagem + emolumentos B3 por operacao,
+  expresso em PONTOS do indice (nao em R$), porque nesta V1 o ativo
+  operado e o proxy ^BVSP (pontos de indice), nao o contrato WIN real (que
+  tem valor financeiro por ponto definido pela B3). Quando a fonte de
+  dados for substituida pelo WIN real, estes custos devem ser recalculados
+  em R$/contrato.
+- slippage_pontos: alguns pontos de deslizamento assumidos na entrada e na
+  saida.
+
+O trade fictício e simples (V1): entra no fechamento do dia do sinal,
+sai no fechamento do dia seguinte (holding de 1 barra) -- adequado para
+validar o pipeline ponta-a-ponta; refinamento de saida (stop/alvo) fica
+para pesquisas futuras.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+import pandas as pd
+
+from agents.base import CommitteeDecision
+from agents.committee_agent import CommitteeAgent
+from agents.context_agent import ContextAgent
+from agents.market_agent import MarketAgent
+from agents.risk_agent import EstadoRisco, RiskAgent
+from agents.win_agent import WinAgent
+from engine.data_loader import TICKERS, load_all
+
+MERCADOS_GLOBAIS = ["sp500", "nasdaq", "bitcoin", "ouro", "petroleo"]
+WIN_NOME = "win"
+
+CUSTO_FIXO_PONTOS = 5.0  # aproxima corretagem + emolumentos B3, em pontos de indice
+SLIPPAGE_PONTOS = 2.0
+CAPITAL_INICIAL_PADRAO = 10_000.0
+JANELA_MINIMA_BARRAS = 260  # ~1 ano de aquecimento para SMA50/vol historica terem sentido
+
+
+@dataclass
+class ResultadoBacktest:
+    trades: pd.DataFrame
+    decisoes: list[CommitteeDecision] = field(default_factory=list)
+    capital_inicial: float = CAPITAL_INICIAL_PADRAO
+    equity_curve: pd.Series = field(default_factory=pd.Series)
+
+
+def _alinhar_datas(dados: dict[str, pd.DataFrame]) -> pd.DatetimeIndex:
+    datas = None
+    for df in dados.values():
+        idx = df.index
+        datas = idx if datas is None else datas.intersection(idx)
+    return datas.sort_values()
+
+
+def run_backtest(
+    dados: dict[str, pd.DataFrame] | None = None,
+    capital_inicial: float = CAPITAL_INICIAL_PADRAO,
+    n_lookback_win: int = 20,
+) -> ResultadoBacktest:
+    if dados is None:
+        dados = load_all()
+
+    faltando = set(TICKERS) - set(dados)
+    if faltando:
+        raise ValueError(f"faltam dados para: {faltando}")
+
+    datas_comuns = _alinhar_datas(dados)
+    if len(datas_comuns) <= JANELA_MINIMA_BARRAS + 2:
+        raise ValueError("historico comum insuficiente para rodar o backtest")
+
+    agentes_mercado = {nome: MarketAgent(TICKERS[nome], nome) for nome in MERCADOS_GLOBAIS}
+    context_agent = ContextAgent()
+    win_agent = WinAgent(TICKERS[WIN_NOME], WIN_NOME, n_lookback=n_lookback_win)
+    risk_agent = RiskAgent()
+    committee_agent = CommitteeAgent()
+
+    estado_risco = EstadoRisco()
+    capital = capital_inicial
+    equity_pontos = []  # (data, capital)
+    decisoes: list[CommitteeDecision] = []
+    trades: list[dict] = []
+
+    df_win = dados[WIN_NOME]
+    dia_anterior: pd.Timestamp | None = None
+
+    for i in range(JANELA_MINIMA_BARRAS, len(datas_comuns) - 1):  # -1: precisa da barra seguinte p/ sair do trade
+        data_atual = datas_comuns[i]
+
+        if dia_anterior is not None and data_atual.normalize() != dia_anterior.normalize():
+            estado_risco.novo_dia()
+        dia_anterior = data_atual
+
+        leituras_globais = {}
+        for nome, agente in agentes_mercado.items():
+            janela = dados[nome].loc[:data_atual]
+            if len(janela) < JANELA_MINIMA_BARRAS:
+                continue
+            leituras_globais[nome] = agente.read(janela)
+
+        if len(leituras_globais) < len(MERCADOS_GLOBAIS):
+            continue  # ainda sem historico suficiente em algum mercado global
+
+        contexto = context_agent.consolidate(leituras_globais)
+
+        janela_win = df_win.loc[:data_atual]
+        if len(janela_win) < JANELA_MINIMA_BARRAS:
+            continue
+        sinal = win_agent.read(janela_win, contexto)
+        risco = risk_agent.decide(sinal, estado_risco)
+        decisao = committee_agent.decide(data_atual.date(), contexto, sinal, risco)
+        decisoes.append(decisao)
+
+        resultado_fracao = 0.0
+        if decisao.acao in ("comprar", "vender"):
+            preco_entrada = df_win["Close"].loc[data_atual]
+            data_saida = datas_comuns[i + 1]
+            preco_saida = df_win["Close"].loc[data_saida]
+
+            sinal_direcao = 1 if decisao.acao == "comprar" else -1
+            delta_pontos = (preco_saida - preco_entrada) * sinal_direcao
+            delta_pontos_liquido = delta_pontos - CUSTO_FIXO_PONTOS - SLIPPAGE_PONTOS
+
+            # resultado em fracao do capital alocado nesta operacao (tamanho = fracao do capital total)
+            resultado_capital = capital * risco.tamanho * (delta_pontos_liquido / preco_entrada)
+            capital += resultado_capital
+            resultado_fracao_capital_total = resultado_capital / capital_inicial
+
+            estado_risco.registrar_resultado(resultado_fracao_capital_total)
+
+            trades.append(
+                {
+                    "data_entrada": data_atual.date().isoformat(),
+                    "data_saida": data_saida.date().isoformat(),
+                    "direcao": decisao.direcao,
+                    "preco_entrada": float(preco_entrada),
+                    "preco_saida": float(preco_saida),
+                    "delta_pontos_liquido": float(delta_pontos_liquido),
+                    "tamanho_fracao_capital": float(risco.tamanho),
+                    "resultado_capital": float(resultado_capital),
+                    "capital_apos": float(capital),
+                    "contexto_risk_appetite": contexto.risk_appetite,
+                    "confianca_comite": decisao.confianca,
+                }
+            )
+
+        equity_pontos.append((data_atual, capital))
+
+    trades_df = pd.DataFrame(
+        trades,
+        columns=[
+            "data_entrada",
+            "data_saida",
+            "direcao",
+            "preco_entrada",
+            "preco_saida",
+            "delta_pontos_liquido",
+            "tamanho_fracao_capital",
+            "resultado_capital",
+            "capital_apos",
+            "contexto_risk_appetite",
+            "confianca_comite",
+        ],
+    )
+
+    if equity_pontos:
+        datas_eq, valores_eq = zip(*equity_pontos)
+        equity_curve = pd.Series(valores_eq, index=pd.DatetimeIndex(datas_eq), name="equity")
+    else:
+        equity_curve = pd.Series(dtype=float, name="equity")
+
+    return ResultadoBacktest(
+        trades=trades_df,
+        decisoes=decisoes,
+        capital_inicial=capital_inicial,
+        equity_curve=equity_curve,
+    )
+
+
+def _salvar_resumo_json(resultado: ResultadoBacktest, caminho) -> None:
+    """Grava um resumo das metricas + equity curve (+ Monte Carlo, se
+    disponivel) em JSON para o dashboard (dashboard/app.py) consumir sem
+    precisar re-rodar o backtest."""
+    import json
+
+    from engine.metrics import (
+        distribuicao_ganhos_perdas,
+        expectancy,
+        desempenho_por_regime,
+        max_drawdown,
+        maior_sequencia_perdas,
+        profit_factor,
+        sharpe_ratio,
+        win_rate,
+    )
+    from engine.montecarlo import run_montecarlo
+
+    trades = resultado.trades
+    resumo = {
+        "n_trades": int(len(trades)),
+        "win_rate": win_rate(trades),
+        "profit_factor": profit_factor(trades) if not trades.empty else 0.0,
+        "expectancy": expectancy(trades),
+        "max_drawdown": max_drawdown(resultado.equity_curve),
+        "sharpe_ratio": sharpe_ratio(trades, resultado.capital_inicial),
+        "maior_sequencia_perdas": maior_sequencia_perdas(trades),
+        "distribuicao": distribuicao_ganhos_perdas(trades),
+        "desempenho_por_regime": desempenho_por_regime(trades),
+    }
+
+    if len(resultado.equity_curve):
+        resumo["equity_curve"] = {
+            "datas": [d.date().isoformat() for d in resultado.equity_curve.index],
+            "valores": [float(v) for v in resultado.equity_curve.values],
+        }
+
+    if not trades.empty:
+        mc = run_montecarlo(trades, resultado.capital_inicial)
+        ret_p = mc.percentis_retorno()
+        dd_p = mc.percentis_drawdown()
+        resumo["montecarlo"] = {
+            "n_simulacoes": mc.n_simulacoes,
+            "retorno_p5": ret_p[5],
+            "retorno_p50": ret_p[50],
+            "retorno_p95": ret_p[95],
+            "drawdown_p5": dd_p[5],
+            "drawdown_p50": dd_p[50],
+            "drawdown_p95": dd_p[95],
+        }
+
+    caminho.parent.mkdir(parents=True, exist_ok=True)
+    with open(caminho, "w", encoding="utf-8") as f:
+        json.dump(resumo, f, ensure_ascii=False, indent=2)
+
+
+if __name__ == "__main__":
+    from pathlib import Path
+
+    from engine.metrics import resumo_metricas
+
+    resultado = run_backtest()
+    print(f"Decisoes avaliadas: {len(resultado.decisoes)}")
+    print(f"Trades executados: {len(resultado.trades)}")
+    if len(resultado.equity_curve):
+        print(f"Capital inicial: {resultado.capital_inicial:.2f}")
+        print(f"Capital final:   {resultado.equity_curve.iloc[-1]:.2f}")
+    print()
+    print(resumo_metricas(resultado.trades, resultado.capital_inicial, resultado.equity_curve))
+
+    caminho_resumo = Path(__file__).resolve().parent.parent / "data" / "processed" / "backtest_summary.json"
+    _salvar_resumo_json(resultado, caminho_resumo)
+    print(f"\nResumo gravado em {caminho_resumo}")
