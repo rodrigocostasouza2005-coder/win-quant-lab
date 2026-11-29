@@ -72,12 +72,14 @@ def run_simulate(refresh: bool = True, capital_inicial: float = CAPITAL_INICIAL_
         perdas_consecutivas=estado_risco_dict.get("perdas_consecutivas", 0),
         perda_do_dia=estado_risco_dict.get("perda_do_dia", 0.0),
         bloqueado_no_dia=estado_risco_dict.get("bloqueado_no_dia", False),
+        dias_bloqueio_restantes=estado_risco_dict.get("dias_bloqueio_restantes", 0),
+        ultima_data_processada=estado_risco_dict.get("ultima_data_processada"),
     )
 
     data_atual_str = df_win.index[-1].date().isoformat()
     data_anterior_sim = estado_anterior.get("data_referencia")
     if data_anterior_sim and data_anterior_sim != data_atual_str:
-        estado_risco.novo_dia()
+        estado_risco.novo_dia(data_atual_str)
 
     risco = risk_agent.decide(sinal, estado_risco)
     decisao = committee_agent.decide(df_win.index[-1].date(), contexto, sinal, risco)
@@ -100,7 +102,7 @@ def run_simulate(refresh: bool = True, capital_inicial: float = CAPITAL_INICIAL_
         delta_pontos_liquido = delta_pontos - CUSTO_FIXO_PONTOS - SLIPPAGE_PONTOS
         resultado_capital = capital_atual * tamanho_anterior * (delta_pontos_liquido / preco_entrada)
         capital_atual += resultado_capital
-        estado_risco.registrar_resultado(resultado_capital / capital_inicial)
+        estado_risco.registrar_resultado(resultado_capital / capital_inicial, risk_agent.limite_perdas_consecutivas)
 
         trade_fechado = {
             "data_entrada": posicao_aberta["data_entrada"],

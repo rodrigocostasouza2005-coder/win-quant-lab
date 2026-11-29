@@ -94,7 +94,7 @@ def run_backtest(
         data_atual = datas_comuns[i]
 
         if dia_anterior is not None and data_atual.normalize() != dia_anterior.normalize():
-            estado_risco.novo_dia()
+            estado_risco.novo_dia(data_atual)
         dia_anterior = data_atual
 
         leituras_globais = {}
@@ -132,7 +132,7 @@ def run_backtest(
             capital += resultado_capital
             resultado_fracao_capital_total = resultado_capital / capital_inicial
 
-            estado_risco.registrar_resultado(resultado_fracao_capital_total)
+            estado_risco.registrar_resultado(resultado_fracao_capital_total, risk_agent.limite_perdas_consecutivas)
 
             trades.append(
                 {
@@ -202,13 +202,24 @@ def _salvar_resumo_json(resultado: ResultadoBacktest, caminho) -> None:
     from engine.montecarlo import run_montecarlo
 
     trades = resultado.trades
+    sharpe = sharpe_ratio(trades, resultado.capital_inicial, resultado.equity_curve)
     resumo = {
         "n_trades": int(len(trades)),
         "win_rate": win_rate(trades),
         "profit_factor": profit_factor(trades) if not trades.empty else 0.0,
         "expectancy": expectancy(trades),
         "max_drawdown": max_drawdown(resultado.equity_curve),
-        "sharpe_ratio": sharpe_ratio(trades, resultado.capital_inicial),
+        # Sharpe anualizado sobre a serie de retornos DIARIOS da equity
+        # simulada (nao por-trade) -- ver docstring de engine/metrics.sharpe_ratio.
+        # None quando a serie diaria completa nao estiver disponivel; nesse
+        # caso o dashboard deve exibir "indisponivel", nunca um numero
+        # calculado com anualizacao alternativa.
+        "sharpe_ratio": sharpe,
+        "sharpe_indisponivel_motivo": (
+            None
+            if sharpe is not None
+            else "serie diaria completa da equity nao disponivel para calcular o Sharpe"
+        ),
         "maior_sequencia_perdas": maior_sequencia_perdas(trades),
         "distribuicao": distribuicao_ganhos_perdas(trades),
         "desempenho_por_regime": desempenho_por_regime(trades),

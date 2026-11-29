@@ -71,35 +71,75 @@
 
 ### Resultado do backtest real (10 anos, 6 tickers, diario) -- evidencia desta entrega
 
-Rodado em 2026-11-29 via `python -m engine.backtest`:
+**Nota de correcao (2026-11-29, Fase 1b):** a rodada original relatada
+abaixo ("10 trades") refletia um BUG no circuit breaker do `RiskAgent`
+(`EstadoRisco.novo_dia()` nunca resetava `perdas_consecutivas`), nao
+"raridade do sinal" como foi descrito aqui na entrega inicial. O bug
+bloqueava permanentemente novas entradas apos a primeira sequencia de 3
+perdas (ocorrida em 2018-08), vetando os 110 setups validos restantes dos
+8,7 anos seguintes. Corrigido em duas etapas -- ver
+`docs/auditoria_v1_2026-11-29.md`, `docs/correcao_fase1_2026-11-29.md` e
+`docs/correcao_fase1b_circuitbreaker_2026-11-29.md` para o diagnostico e a
+correcao completos. Os numeros abaixo sao os FINAIS, pos-correcao
+(circuit breaker com cooldown de 1 dia, persistente entre dias, e
+metodologia de Sharpe sobre a serie diaria de equity):
 
 - Decisoes avaliadas: 2.156 (dias com historico suficiente nos 6 ativos)
-- Trades executados: 10 (sinal raro -- breakout de 20 dias + volume 1.2x
-  + nao vetado pelo Risco e um filtro bastante restritivo, como esperado
-  de uma hipotese de ponto de partida)
-- Win rate: 50% | Profit factor: 1.82 | Expectancy: R$ 0.31/trade
-- Max drawdown: -0.02% | Sharpe (aprox.): 4.03
-- Maior sequencia de perdas consecutivas: 3
-- Desempenho por regime: risk-on (5 trades, win rate 60%, profit factor
-  2.79) superou neutro (5 trades, win rate 40%, profit factor 1.15) --
-  direcao compativel com H2, mas amostra de 10 trades e estatisticamente
-  pequena demais para qualquer conclusao.
-- Monte Carlo (5.000 cenarios, bootstrap sobre os 10 trades): retorno
-  final p5/p50/p95 = -0.03%/+0.03%/+0.09%; drawdown maximo p5/p50/p95 =
-  -0.05%/-0.02%/-0.01%.
+- Setups validos detectados pelo WinAgent: 120 (o setup de breakout+volume
+  NAO e raro -- dispara ~13,3x/ano em media, de forma estavel ano a ano)
+- Trades executados: 120 | Vetados pelo Risco: 0 (circuit_breaker: 0,
+  perda_diaria: 0, confianca_baixa: 0) -- ver nota abaixo sobre o circuit
+  breaker
+- Win rate: 55,00% | Profit factor: 1,10 | Expectancy: R$ 0,06/trade
+- Max drawdown: -0,19% | Sharpe (anualizado sobre serie diaria completa): 0,089
+- Maior sequencia de perdas consecutivas: 5
+- Desempenho por regime: neutro (n=50, win rate 60,00%, profit factor
+  1,67), risk-off (n=14, win rate 64,29%, profit factor 0,62), risk-on
+  (n=56, win rate 48,21%, profit factor 1,13) -- nenhum subgrupo tem
+  amostra suficiente para conclusao estatistica.
+- Monte Carlo (5.000 cenarios, bootstrap sobre os 120 trades): retorno
+  final p5/p50/p95 = -0,41%/+0,07%/+0,54%; drawdown maximo p5/p50/p95 =
+  -0,54%/-0,24%/-0,10%. Reamostragem da MESMA distribuicao empirica de 120
+  pontos -- nao testa a estrategia contra cenarios de mercado nao
+  observados.
 
-**Leitura honesta:** com apenas 10 trades em 10 anos, nenhuma dessas
-metricas e conclusiva -- o valor desta rodada e validar que o pipeline
-ponta-a-ponta funciona sem erro, nao validar a estrategia. Proximas
-entregas devem considerar relaxar os filtros (N menor, volume menor) ou
-ampliar o universo de setups para gerar amostra suficiente para
-conclusoes estatisticas.
+**Nota sobre o circuit breaker (achado da Fase 1b):** com o bug corrigido
+(contador de perdas consecutivas persiste entre dias; o bloqueio em si usa
+um cooldown fixo e desacoplado de exatamente 1 dia), o circuit breaker
+funciona corretamente de forma isolada (comprovado por 8 testes
+unitarios em `tests/test_risk_agent.py`) e efetivamente disparou varias
+vezes durante esta rodada (sequencias de 3+ perdas em 2018-08, 2021-02,
+2023-01 e 2024-12/2025-01). Mesmo assim, 0 trades foram vetados nesta
+rodada especifica: o menor intervalo real entre dois setups validos
+consecutivos no historico de 8,7 anos e de 4 dias corridos, sempre maior
+que o cooldown de 1 dia -- ou seja, o cooldown sempre termina ANTES do
+proximo sinal valido aparecer, dado que o setup de breakout e esparso
+(~13x/ano). Isso nao e um bug: e uma consequencia estrutural de combinar
+"cooldown medido em dias corridos" com "sinais esparsos neste dataset
+especifico" -- diferente do bug da V1 original (bloqueio permanente) e
+diferente do bug intermediario da Fase 1 (contador resetado todo dia,
+tornando o circuit breaker logicamente inerte). Ver
+`docs/correcao_fase1b_circuitbreaker_2026-11-29.md` para o detalhamento
+completo; esta observacao foi reportada para decisao do Rodrigo, nao
+resolvida unilateralmente.
+
+**Leitura honesta:** com 120 trades, a amostra e maior e cobre quase 9
+anos (vs. os 7 meses de 2018 da rodada com bug), mas o profit factor de
+1,10 e o Sharpe de 0,089 sao modestos, e o intervalo de confianca de 95%
+(Wilson) do win rate -- aproximadamente 46,1% a 63,6% -- ainda inclui 50%.
+Isso NAO permite rejeitar estatisticamente a hipotese de que a estrategia
+nao tem edge de direcao. Este resultado nao deve ser interpretado como
+prova de rentabilidade; e um ponto de partida de pesquisa, nao validacao.
 
 ### Limitacoes conhecidas (ver tambem README.md)
 
 - WIN = proxy `^BVSP`, nao o contrato futuro real.
 - Granularidade diaria, nao intraday.
-- Sinal de breakout e raro com os parametros padrao (N=20, volume 1.2x) --
-  amostra de trades pequena no periodo testado.
+- O setup de breakout nao e raro (~13x/ano), mas 120 trades em 8,7 anos
+  ainda e uma amostra pequena para conclusoes estatisticas robustas (IC95
+  do win rate inclui 50%).
 - Sem stop/alvo dinamico; saida fixa em 1 barra.
+- Circuit breaker de 3 perdas consecutivas (cooldown de 1 dia) funciona
+  corretamente de forma isolada, mas nao vetou nenhum trade neste dataset
+  especifico -- ver nota acima.
 - Sem conexao a corretora/MT5 -- fora de escopo desta V1.

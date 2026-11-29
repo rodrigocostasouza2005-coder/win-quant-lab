@@ -118,7 +118,11 @@ else:
     with m3:
         st.metric("Max drawdown", f"{resumo.get('max_drawdown', 0):.1%}")
     with m4:
-        st.metric("Sharpe (aprox.)", f"{resumo.get('sharpe_ratio', 0):.2f}")
+        sharpe_val = resumo.get("sharpe_ratio")
+        st.metric(
+            "Sharpe (serie diaria, anualizado)",
+            f"{sharpe_val:.2f}" if sharpe_val is not None else "indisponivel",
+        )
     st.write(f"N trades: {resumo.get('n_trades', 0)} | Expectancy por trade: R$ {resumo.get('expectancy', 0):.2f}")
 
     equity_curve = resumo.get("equity_curve")

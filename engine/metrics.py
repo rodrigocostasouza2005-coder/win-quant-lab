@@ -45,18 +45,44 @@ def max_drawdown(equity_curve: pd.Series) -> float:
     return float(drawdown.min())
 
 
-def sharpe_ratio(trades: pd.DataFrame, capital_inicial: float) -> float:
-    """Sharpe anualizado aproximado a partir dos retornos por trade
-    (fracao do capital inicial), assumindo ~1 trade por barra diaria como
-    unidade de tempo e anualizando por DIAS_UTEIS_ANO. Simplificacao
-    documentada: nao modela o espacamento real entre trades."""
-    if trades.empty or len(trades) < 2:
+def sharpe_ratio(
+    trades: pd.DataFrame,
+    capital_inicial: float,
+    equity_curve: pd.Series | None = None,
+) -> float | None:
+    """Sharpe ratio anualizado, calculado sobre a serie de RETORNOS DIARIOS
+    DA EQUITY SIMULADA -- nao sobre os retornos por-trade.
+
+    Metodologia (correcao da auditoria 2026-11-29, secao 3.3): `equity_curve`
+    deve trazer um valor de capital para CADA dia avaliado pelo backtest
+    (nao so os dias em que houve trade). Nos dias sem posicao aberta o
+    capital nao muda (retorno diario = 0); no dia em que o resultado de um
+    trade e computado, o retorno diario reflete esse resultado sobre a
+    equity do dia anterior. A partir dessa serie:
+        retorno_diario[t] = (equity[t] - equity[t-1]) / equity[t-1]
+        Sharpe = (media / desvio dos retornos diarios) * sqrt(252)
+    Anualizar por sqrt(252) so e correto porque a serie usada aqui E de
+    fato diaria (uma observacao por dia de pregao avaliado) -- a versao
+    anterior anualizava retornos por-trade como se cada trade fosse 1 dia,
+    o que inflava o Sharpe em ~14,7x (ver auditoria, secao 3.3) porque a
+    frequencia real de trades e muito menor que 1/dia.
+
+    Se `equity_curve` nao for fornecida ou nao tiver pontos suficientes
+    (menos de 2 dias) para construir essa serie diaria, o Sharpe NAO pode
+    ser calculado por essa metodologia -- retorna None (o chamador deve
+    exibir isso como "indisponivel", nunca inventar uma anualizacao
+    alternativa)."""
+    if trades.empty:
         return 0.0
-    retornos = trades["resultado_capital"] / capital_inicial
-    media = retornos.mean()
-    desvio = retornos.std()
+    if equity_curve is None or len(equity_curve) < 2:
+        return None
+    retornos_diarios = equity_curve.sort_index().pct_change().dropna()
+    if retornos_diarios.empty:
+        return None
+    desvio = retornos_diarios.std()
     if desvio == 0 or np.isnan(desvio):
         return 0.0
+    media = retornos_diarios.mean()
     return float((media / desvio) * np.sqrt(DIAS_UTEIS_ANO))
 
 
@@ -111,8 +137,17 @@ def resumo_metricas(trades: pd.DataFrame, capital_inicial: float, equity_curve: 
     if trades.empty:
         return "Nenhum trade executado no periodo -- sem metricas a reportar."
 
+    # equity_curve_diaria so e confiavel para o Sharpe se o CHAMADOR passou
+    # explicitamente a serie diaria completa do backtest (engine/backtest.py).
+    # O fallback abaixo (soma cumulativa dos resultados por trade, indexada
+    # por ordem de trade, nao por data) serve so para o max_drawdown exibido
+    # aqui -- NAO e uma serie diaria e NAO deve alimentar o Sharpe.
+    equity_curve_diaria = equity_curve
     if equity_curve is None:
         equity_curve = capital_inicial + trades["resultado_capital"].cumsum()
+
+    sharpe = sharpe_ratio(trades, capital_inicial, equity_curve_diaria)
+    sharpe_texto = f"{sharpe:.2f}" if sharpe is not None else "indisponivel (sem serie diaria completa da equity)"
 
     linhas = [
         "=== Resumo de metricas do backtest ===",
@@ -121,7 +156,7 @@ def resumo_metricas(trades: pd.DataFrame, capital_inicial: float, equity_curve: 
         f"Profit factor: {profit_factor(trades):.2f}",
         f"Expectancy por trade: R$ {expectancy(trades):.2f}",
         f"Max drawdown (equity): {max_drawdown(equity_curve):.2%}",
-        f"Sharpe ratio (anualizado, aprox.): {sharpe_ratio(trades, capital_inicial):.2f}",
+        f"Sharpe ratio (anualizado por serie diaria completa): {sharpe_texto}",
         f"Maior sequencia de perdas consecutivas: {maior_sequencia_perdas(trades)}",
     ]
 
