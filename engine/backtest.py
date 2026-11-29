@@ -14,10 +14,16 @@ Custos aproximados (documentados, ajustaveis):
 - slippage_pontos: alguns pontos de deslizamento assumidos na entrada e na
   saida.
 
-O trade fictício e simples (V1): entra no fechamento do dia do sinal,
-sai no fechamento do dia seguinte (holding de 1 barra) -- adequado para
-validar o pipeline ponta-a-ponta; refinamento de saida (stop/alvo) fica
-para pesquisas futuras.
+Fase 2 do roadmap (`docs/roadmap_autonomia_2026-11-29.md`, secao 5): o
+trade fictício agora e gerenciado por `engine.position_manager`
+(`abrir_posicao`/`avaliar_saida`) -- stop por ATR(14) ou saida por tempo
+maximo de `MAX_BARRAS_HOLDING` barras, em vez do holding fixo de 1 barra
+da V1/Fase 0+1. Enquanto uma posicao esta aberta sendo gerenciada, o
+motor NAO abre um novo trade (garantia de "nunca duas entradas
+sobrepostas" preservada) -- mas os 9 agentes continuam sendo avaliados
+normalmente todo dia (mesma convencao de `engine/simulate.py`), so a
+ABERTURA de um novo trade e que fica condicionada a `posicao is None`.
+Ver docs/fase2_position_manager_2026-11-29.md para o detalhamento.
 """
 
 from __future__ import annotations
@@ -34,6 +40,7 @@ from agents.risk_agent import EstadoRisco, RiskAgent
 from agents.win_agent import WinAgent
 from engine.data_loader import TICKERS, load_all
 from engine.execution import simular_fechamento
+from engine.position_manager import PosicaoAberta, abrir_posicao, avaliar_saida
 
 MERCADOS_GLOBAIS = ["sp500", "nasdaq", "bitcoin", "ouro", "petroleo"]
 WIN_NOME = "win"
@@ -91,7 +98,10 @@ def run_backtest(
     df_win = dados[WIN_NOME]
     dia_anterior: pd.Timestamp | None = None
 
-    for i in range(JANELA_MINIMA_BARRAS, len(datas_comuns) - 1):  # -1: precisa da barra seguinte p/ sair do trade
+    posicao: PosicaoAberta | None = None
+    trade_em_andamento: dict | None = None
+
+    for i in range(JANELA_MINIMA_BARRAS, len(datas_comuns)):
         data_atual = datas_comuns[i]
 
         if dia_anterior is not None and data_atual.normalize() != dia_anterior.normalize():
@@ -106,59 +116,107 @@ def run_backtest(
             leituras_globais[nome] = agente.read(janela)
 
         if len(leituras_globais) < len(MERCADOS_GLOBAIS):
+            equity_pontos.append((data_atual, capital))
             continue  # ainda sem historico suficiente em algum mercado global
 
         contexto = context_agent.consolidate(leituras_globais)
 
         janela_win = df_win.loc[:data_atual]
         if len(janela_win) < JANELA_MINIMA_BARRAS:
+            equity_pontos.append((data_atual, capital))
             continue
         sinal = win_agent.read(janela_win, contexto)
         risco = risk_agent.decide(sinal, estado_risco)
         decisao = committee_agent.decide(data_atual.date(), contexto, sinal, risco)
         decisoes.append(decisao)
 
-        resultado_fracao = 0.0
-        if decisao.acao in ("comprar", "vender"):
-            preco_entrada = df_win["Close"].loc[data_atual]
-            data_saida = datas_comuns[i + 1]
-            preco_saida = df_win["Close"].loc[data_saida]
+        # Gerencia a posicao aberta (se houver) ANTES de considerar um novo
+        # sinal -- enquanto ela estiver aberta, nenhum novo trade e aberto
+        # (nunca duas entradas sobrepostas, igual a garantia da V1).
+        equity_dia = capital
+        if posicao is not None:
+            barra_atual = df_win.loc[data_atual]
+            resultado_saida = avaliar_saida(posicao, barra_atual)
+            if resultado_saida is not None:
+                preco_saida = resultado_saida["preco_saida"]
+                fechamento = simular_fechamento(
+                    preco_entrada=posicao.preco_entrada,
+                    preco_saida=preco_saida,
+                    direcao=posicao.direcao,
+                    custo_pontos=CUSTO_FIXO_PONTOS,
+                    slippage_pontos=SLIPPAGE_PONTOS,
+                    capital=capital,
+                    tamanho_fracao=trade_em_andamento["tamanho_fracao_capital"],
+                )
+                delta_pontos_liquido = fechamento["delta_pontos_liquido"]
+                resultado_capital = fechamento["resultado_capital"]
+                capital = fechamento["capital_apos"]
+                # resultado em fracao do capital alocado nesta operacao (tamanho = fracao do capital total)
+                resultado_fracao_capital_total = resultado_capital / capital_inicial
 
+                estado_risco.registrar_resultado(resultado_fracao_capital_total, risk_agent.limite_perdas_consecutivas)
+
+                trades.append(
+                    {
+                        **trade_em_andamento,
+                        "data_saida": data_atual.date().isoformat(),
+                        "preco_saida": float(preco_saida),
+                        "delta_pontos_liquido": float(delta_pontos_liquido),
+                        "resultado_capital": float(resultado_capital),
+                        "capital_apos": float(capital),
+                        "motivo_saida": resultado_saida["motivo"],
+                    }
+                )
+                posicao = None
+                trade_em_andamento = None
+                equity_dia = capital
+            else:
+                # Posicao ainda aberta: marca a mercado pelo Close do dia
+                # (sem custo/slippage -- isso so se aplica na realizacao),
+                # reaproveitando simular_fechamento. Sem isso a equity_curve
+                # ficaria artificialmente flat durante o holding (ate 5
+                # barras), escondendo risco/drawdown real do Sharpe e do
+                # max_drawdown -- nao altera `capital` (so realiza no fechamento
+                # de fato), so o ponto de equity reportado para este dia.
+                preco_atual = float(barra_atual["Close"])
+                marcacao = simular_fechamento(
+                    preco_entrada=posicao.preco_entrada,
+                    preco_saida=preco_atual,
+                    direcao=posicao.direcao,
+                    custo_pontos=0.0,
+                    slippage_pontos=0.0,
+                    capital=capital,
+                    tamanho_fracao=trade_em_andamento["tamanho_fracao_capital"],
+                )
+                equity_dia = marcacao["capital_apos"]
+
+        elif decisao.acao in ("comprar", "vender"):
+            preco_entrada = float(df_win["Close"].loc[data_atual])
             sinal_direcao = 1 if decisao.acao == "comprar" else -1
-            fechamento = simular_fechamento(
+            historico_ate_entrada = df_win.loc[:data_atual]
+
+            posicao = abrir_posicao(
+                data_entrada=data_atual,
                 preco_entrada=preco_entrada,
-                preco_saida=preco_saida,
                 direcao=sinal_direcao,
-                custo_pontos=CUSTO_FIXO_PONTOS,
-                slippage_pontos=SLIPPAGE_PONTOS,
-                capital=capital,
-                tamanho_fracao=risco.tamanho,
+                df_atv_historico_ate_entrada=historico_ate_entrada,
             )
-            delta_pontos_liquido = fechamento["delta_pontos_liquido"]
-            resultado_capital = fechamento["resultado_capital"]
-            capital = fechamento["capital_apos"]
-            # resultado em fracao do capital alocado nesta operacao (tamanho = fracao do capital total)
-            resultado_fracao_capital_total = resultado_capital / capital_inicial
+            trade_em_andamento = {
+                "data_entrada": data_atual.date().isoformat(),
+                "direcao": decisao.direcao,
+                "preco_entrada": preco_entrada,
+                "tamanho_fracao_capital": float(risco.tamanho),
+                "contexto_risk_appetite": contexto.risk_appetite,
+                "confianca_comite": decisao.confianca,
+            }
 
-            estado_risco.registrar_resultado(resultado_fracao_capital_total, risk_agent.limite_perdas_consecutivas)
+        equity_pontos.append((data_atual, equity_dia))
 
-            trades.append(
-                {
-                    "data_entrada": data_atual.date().isoformat(),
-                    "data_saida": data_saida.date().isoformat(),
-                    "direcao": decisao.direcao,
-                    "preco_entrada": float(preco_entrada),
-                    "preco_saida": float(preco_saida),
-                    "delta_pontos_liquido": float(delta_pontos_liquido),
-                    "tamanho_fracao_capital": float(risco.tamanho),
-                    "resultado_capital": float(resultado_capital),
-                    "capital_apos": float(capital),
-                    "contexto_risk_appetite": contexto.risk_appetite,
-                    "confianca_comite": decisao.confianca,
-                }
-            )
-
-        equity_pontos.append((data_atual, capital))
+    # Posicao eventualmente ainda aberta ao final dos dados disponiveis
+    # (stop nunca disparou e os 5 dias de tempo maximo nao couberam antes
+    # do fim do historico) NAO e fechada artificialmente -- fica de fora
+    # de `trades` (nenhum trade fictício sem um motivo de saida real). Ver
+    # docs/fase2_position_manager_2026-11-29.md secao de decisoes de design.
 
     trades_df = pd.DataFrame(
         trades,
@@ -174,6 +232,7 @@ def run_backtest(
             "capital_apos",
             "contexto_risk_appetite",
             "confianca_comite",
+            "motivo_saida",
         ],
     )
 
