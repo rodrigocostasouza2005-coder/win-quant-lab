@@ -30,6 +30,7 @@ from agents.risk_agent import EstadoRisco, RiskAgent
 from agents.win_agent import WinAgent
 from engine.backtest import CUSTO_FIXO_PONTOS, MERCADOS_GLOBAIS, SLIPPAGE_PONTOS, WIN_NOME
 from engine.data_loader import TICKERS, load_all
+from engine.execution import simular_fechamento
 
 _PROCESSED_DIR = Path(__file__).resolve().parent.parent / "data" / "processed"
 _SIM_STATE_PATH = _PROCESSED_DIR / "sim_state.json"
@@ -98,10 +99,17 @@ def run_simulate(refresh: bool = True, capital_inicial: float = CAPITAL_INICIAL_
         preco_saida = float(df_win["Close"].iloc[-1])
 
         sinal_direcao = 1 if direcao_anterior == "compra" else -1
-        delta_pontos = (preco_saida - preco_entrada) * sinal_direcao
-        delta_pontos_liquido = delta_pontos - CUSTO_FIXO_PONTOS - SLIPPAGE_PONTOS
-        resultado_capital = capital_atual * tamanho_anterior * (delta_pontos_liquido / preco_entrada)
-        capital_atual += resultado_capital
+        fechamento = simular_fechamento(
+            preco_entrada=preco_entrada,
+            preco_saida=preco_saida,
+            direcao=sinal_direcao,
+            custo_pontos=CUSTO_FIXO_PONTOS,
+            slippage_pontos=SLIPPAGE_PONTOS,
+            capital=capital_atual,
+            tamanho_fracao=tamanho_anterior,
+        )
+        resultado_capital = fechamento["resultado_capital"]
+        capital_atual = fechamento["capital_apos"]
         estado_risco.registrar_resultado(resultado_capital / capital_inicial, risk_agent.limite_perdas_consecutivas)
 
         trade_fechado = {

@@ -33,6 +33,7 @@ from agents.market_agent import MarketAgent
 from agents.risk_agent import EstadoRisco, RiskAgent
 from agents.win_agent import WinAgent
 from engine.data_loader import TICKERS, load_all
+from engine.execution import simular_fechamento
 
 MERCADOS_GLOBAIS = ["sp500", "nasdaq", "bitcoin", "ouro", "petroleo"]
 WIN_NOME = "win"
@@ -124,12 +125,19 @@ def run_backtest(
             preco_saida = df_win["Close"].loc[data_saida]
 
             sinal_direcao = 1 if decisao.acao == "comprar" else -1
-            delta_pontos = (preco_saida - preco_entrada) * sinal_direcao
-            delta_pontos_liquido = delta_pontos - CUSTO_FIXO_PONTOS - SLIPPAGE_PONTOS
-
+            fechamento = simular_fechamento(
+                preco_entrada=preco_entrada,
+                preco_saida=preco_saida,
+                direcao=sinal_direcao,
+                custo_pontos=CUSTO_FIXO_PONTOS,
+                slippage_pontos=SLIPPAGE_PONTOS,
+                capital=capital,
+                tamanho_fracao=risco.tamanho,
+            )
+            delta_pontos_liquido = fechamento["delta_pontos_liquido"]
+            resultado_capital = fechamento["resultado_capital"]
+            capital = fechamento["capital_apos"]
             # resultado em fracao do capital alocado nesta operacao (tamanho = fracao do capital total)
-            resultado_capital = capital * risco.tamanho * (delta_pontos_liquido / preco_entrada)
-            capital += resultado_capital
             resultado_fracao_capital_total = resultado_capital / capital_inicial
 
             estado_risco.registrar_resultado(resultado_fracao_capital_total, risk_agent.limite_perdas_consecutivas)
