@@ -13,6 +13,7 @@ import pandas as pd
 import pytest
 
 import engine.paper_trading_engine as ptem
+from engine.data_provenance import DataStatus, QuoteProvenance
 from engine.market_calendar import FUSO_B3
 
 
@@ -93,6 +94,23 @@ def _iniciar(tmp_path, monkeypatch):
     ptem.iniciar_sessao()
 
 
+def _provenancia_real() -> QuoteProvenance:
+    """Provenance REAL -- usada via monkeypatch nos testes que simulam
+    "fonte de dados confiavel", sem depender do estado real do projeto
+    (que hoje e sempre PROXY -- ver tests/test_data_provenance.py e o
+    gate em `engine.paper_trading_engine.tick`)."""
+    agora = datetime.now(timezone.utc)
+    return QuoteProvenance(
+        ativo="WIN", bolsa="B3", tipo="futuro", contrato=None, vencimento=None,
+        fonte="fonte real simulada para teste", timestamp_cotacao=agora,
+        timestamp_ingestao=agora, timeframe="5m", status=DataStatus.REAL,
+    )
+
+
+def _destravar_fonte_de_dados(monkeypatch) -> None:
+    monkeypatch.setattr(ptem, "classificar_fonte_win_atual", _provenancia_real)
+
+
 # --- Sessao / controle basico ---
 
 
@@ -146,6 +164,7 @@ def test_candle_duplicado_nao_reprocessa_pipeline(tmp_path, monkeypatch):
 
 def test_abre_posicao_long_em_rompimento_de_alta(tmp_path, monkeypatch):
     _iniciar(tmp_path, monkeypatch)
+    _destravar_fonte_de_dados(monkeypatch)
     df = _barras_quietas(25)
     df = _concat_barra(df, close=110.0, high=110.5, low=109.5)  # rompe a maxima das 20 anteriores (~100.5)
     fonte = FonteIntradayFake(df)
@@ -160,6 +179,7 @@ def test_abre_posicao_long_em_rompimento_de_alta(tmp_path, monkeypatch):
 
 def test_abre_posicao_short_em_rompimento_de_baixa(tmp_path, monkeypatch):
     _iniciar(tmp_path, monkeypatch)
+    _destravar_fonte_de_dados(monkeypatch)
     df = _barras_quietas(25)
     df = _concat_barra(df, close=90.0, high=90.5, low=89.5)  # rompe a minima das 20 anteriores (~99.5)
     fonte = FonteIntradayFake(df)
@@ -184,11 +204,73 @@ def test_sinal_gerado_documenta_volume_desativado(tmp_path, monkeypatch):
     assert "DESATIVADO" in analise[0]["detalhe"]
 
 
+# --- Gate de proveniencia de dados (missao 2026-11-30) ---
+
+
+def test_entrada_bloqueada_quando_fonte_de_dados_e_proxy(tmp_path, monkeypatch):
+    # NAO chama _destravar_fonte_de_dados -- usa o
+    # classificar_fonte_win_atual() REAL do projeto, que hoje SEMPRE
+    # retorna PROXY (ver tests/test_data_provenance.py). Trava a garantia
+    # central do item 3 da missao: sem fonte real, nenhuma posicao nova
+    # pode abrir, mesmo com um sinal de rompimento genuino.
+    _iniciar(tmp_path, monkeypatch)
+    df = _barras_quietas(25)
+    df = _concat_barra(df, close=110.0, high=110.5, low=109.5)  # mesmo setup de test_abre_posicao_long_em_rompimento_de_alta
+    fonte = FonteIntradayFake(df)
+
+    resultado = ptem.tick(agora=_agora_mercado_aberto(), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    assert resultado["posicao_aberta"] is False
+    estado = ptem._ler_estado()
+    assert estado.posicao_aberta is None
+    assert ptem.ler_trades() == []
+
+    eventos = ptem.ler_eventos()
+    bloqueios = [e for e in eventos if e["tipo"] == "entrada_bloqueada"]
+    assert len(bloqueios) == 1
+    assert "PROXY" in bloqueios[0]["detalhe"]
+    assert "seguranca de dados" in bloqueios[0]["detalhe"]
+    assert not any(e["tipo"] == "entrada_executada" for e in eventos)
+
+
+def test_entrada_permitida_quando_fonte_de_dados_e_real(tmp_path, monkeypatch):
+    # Contraprova de test_entrada_bloqueada_quando_fonte_de_dados_e_proxy:
+    # com o MESMO setup, status REAL destrava a abertura -- prova que o
+    # gate (e so o gate) e a diferenca entre os 2 testes.
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    estado = ptem._ler_estado()
+    assert estado.posicao_aberta is not None
+
+
+def test_gate_de_fonte_nao_afeta_gestao_de_posicao_ja_aberta(tmp_path, monkeypatch):
+    # Posicao aberta com fonte REAL; depois a fonte "piora" para PROXY
+    # (volta ao classificar_fonte_win_atual REAL do projeto, que sempre
+    # retorna PROXY) -- stop continua sendo avaliado normalmente, o gate
+    # so protege ABERTURA de posicao nova. NAO usa monkeypatch.undo()
+    # (desfaria tambem o isolamento de arquivos de _isolar, arriscando
+    # ler/escrever em dado real) -- so repatcheia a funcao especifica.
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    from engine.data_provenance import classificar_fonte_win_atual as _classificar_fonte_real
+    monkeypatch.setattr(ptem, "classificar_fonte_win_atual", _classificar_fonte_real)
+
+    estado = ptem._ler_estado()
+    nivel_stop = estado.posicao_aberta["nivel_stop_atual"]
+    df = _concat_barra(df, close=nivel_stop - 1, high=nivel_stop + 0.1, low=nivel_stop - 2)
+    fonte.set_df(df)
+    resultado = ptem.tick(agora=_agora_mercado_aberto() + timedelta(minutes=5), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    assert resultado["posicao_aberta"] is False  # fechou por stop normalmente, gate nao bloqueou a GESTAO
+    trades = ptem.ler_trades()
+    assert len(trades) == 1
+    assert trades[0]["motivo_saida"] == "stop"
+
+
 # --- Gestao de posicao aberta: stop, tempo maximo, P&L ---
 
 
 def _abrir_posicao_long(tmp_path, monkeypatch):
     _iniciar(tmp_path, monkeypatch)
+    _destravar_fonte_de_dados(monkeypatch)
     df = _barras_quietas(25)
     df = _concat_barra(df, close=110.0, high=110.5, low=109.5)
     fonte = FonteIntradayFake(df)

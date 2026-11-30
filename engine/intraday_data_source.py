@@ -38,8 +38,19 @@ from typing import Protocol, runtime_checkable
 import pandas as pd
 import yfinance as yf
 
+from engine.price_sanity import validar_candles_ohlc
+
 INTERVAL_PADRAO = "5m"
 PERIODO_PADRAO = "60d"
+
+LIMIAR_SALTO_PCT_INTRADAY = 0.10
+"""Heuristico (missao 2026-11-30, gap real de auditoria -- ver
+`engine/price_sanity.py`): 10% de variacao Close-a-Close entre barras de
+5min do WIN e um limiar GENEROSO (movimento intraday tipico e muito
+menor que isso) escolhido para pegar corrupcao de dado obvia (ex: digito
+duplicado, zero espurio, erro de unidade) sem bloquear movimento real de
+mercado mesmo em dia de alta volatilidade. Pode precisar calibracao --
+NAO e uma verdade absoluta."""
 
 _INTRADAY_CACHE_DIR = Path(__file__).resolve().parent.parent / "data" / "raw" / "intraday"
 
@@ -76,6 +87,12 @@ class YFinanceIntradaySource:
 
         df = df[["Open", "High", "Low", "Close", "Volume"]].copy()
         df.index.name = "Datetime"
+
+        validar_candles_ohlc(
+            df,
+            limiar_salto_pct=LIMIAR_SALTO_PCT_INTRADAY,
+            contexto=f"intraday {nome} ({ticker}, interval={interval})",
+        )
 
         try:
             self._cache_dir.mkdir(parents=True, exist_ok=True)

@@ -66,3 +66,73 @@ def test_ticker_desconhecido_sem_cache_levanta_keyerror(tmp_path):
 
 def test_periodo_padrao_exposto_e_consistente():
     assert PERIODO_PADRAO == "10y"
+
+
+# --- Sanity check de preco, restrito ao WIN (missao 2026-11-30) ---
+#
+# Restrito ao WIN de proposito: os outros 5 mercados de contexto tem
+# eventos REAIS de mercado que violariam um sanity check generico (ex:
+# petroleo foi a -37.63 em 2020-04-20; bitcoin ja teve >35% de salto
+# diario real) -- ver docstring de LIMIAR_SALTO_PCT_DIARIO_WIN em
+# engine/data_source.py. Estes testes usam monkeypatch em yf.download,
+# sem rede real.
+
+
+def _df_diario_sintetico(n=30, preco_base=100.0):
+    import numpy as np
+
+    datas = pd.date_range("2024-01-01", periods=n, freq="B")
+    precos = np.full(n, preco_base)
+    return pd.DataFrame(
+        {"Open": precos, "High": precos + 0.5, "Low": precos - 0.5, "Close": precos, "Volume": [1000.0] * n},
+        index=datas,
+    )
+
+
+def test_load_rejeita_candle_win_com_preco_negativo(monkeypatch, tmp_path):
+    import engine.data_source as mod
+
+    df = _df_diario_sintetico()
+    df.loc[df.index[5], "Close"] = -1.0
+    monkeypatch.setattr(mod.yf, "download", lambda *a, **k: df)
+    fonte = YFinanceSource(raw_dir=tmp_path)
+    with pytest.raises(RuntimeError, match="preco <= 0"):
+        fonte.load("win", ticker="^BVSP")
+
+
+def test_load_rejeita_salto_implausivel_de_preco_win(monkeypatch, tmp_path):
+    import engine.data_source as mod
+
+    df = _df_diario_sintetico()
+    # +80% em 1 dia -- bem acima do limiar diario calibrado (25%, ver
+    # LIMIAR_SALTO_PCT_DIARIO_WIN), mesmo sendo generoso o bastante pra
+    # nao rejeitar o pior salto diario REAL ja observado no projeto (~14,8%).
+    df.loc[df.index[5], ["Open", "High", "Low", "Close"]] = df.loc[df.index[4], "Close"] * 1.8
+    monkeypatch.setattr(mod.yf, "download", lambda *a, **k: df)
+    fonte = YFinanceSource(raw_dir=tmp_path)
+    with pytest.raises(RuntimeError, match="salto implausivel"):
+        fonte.load("win", ticker="^BVSP")
+
+
+def test_load_aceita_candle_win_normal_sem_quebrar(monkeypatch, tmp_path):
+    import engine.data_source as mod
+
+    monkeypatch.setattr(mod.yf, "download", lambda *a, **k: _df_diario_sintetico())
+    fonte = YFinanceSource(raw_dir=tmp_path)
+    df = fonte.load("win", ticker="^BVSP")
+    assert len(df) == 30
+
+
+def test_load_sanity_check_nao_se_aplica_a_outros_mercados_de_contexto(monkeypatch, tmp_path):
+    # Mesmo um salto/preco que violaria o limiar do WIN passa sem
+    # problema para petroleo/bitcoin/etc -- por design (ver docstring de
+    # LIMIAR_SALTO_PCT_DIARIO_WIN): esses mercados tem eventos reais de
+    # mercado (ex: petroleo negativo em 2020) que nao sao corrupcao de dado.
+    import engine.data_source as mod
+
+    df = _df_diario_sintetico()
+    df.loc[df.index[5], "Close"] = -5.0  # evento real p/ petroleo (CL=F), nao corrupcao
+    monkeypatch.setattr(mod.yf, "download", lambda *a, **k: df)
+    fonte = YFinanceSource(raw_dir=tmp_path)
+    df_resultado = fonte.load("petroleo", ticker="CL=F")  # nao deve levantar
+    assert len(df_resultado) == 30

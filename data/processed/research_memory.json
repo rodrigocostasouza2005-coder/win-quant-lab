@@ -1,4 +1,12 @@
 {
+  "classificacao_fonte_dados": {
+    "status": "PROXY",
+    "descricao": "TODOS os registros abaixo (campo win=^BVSP em dataset_periodo) usam ^BVSP (Ibovespa a vista, yfinance) como substituto do contrato futuro WIN -- NAO e o contrato real. Nenhum numero foi alterado ou recalculado por causa desta marcacao; e so uma classificacao explicita e visivel, adicionada em 2026-11-30.",
+    "fonte_pesquisa": "docs/decisao_fonte_dados_win_2026-11-30.md",
+    "camada_de_codigo": "engine/data_provenance.py (classificar_fonte_win_atual() -- sempre retorna status=PROXY hoje)",
+    "nao_comparar_diretamente_com": "resultados futuros que usem dados reais do contrato WIN (mesma estrategia, fonte de preco diferente pode mudar o resultado)",
+    "data_classificacao": "2026-11-30"
+  },
   "registros": [
     {
       "id": 1,

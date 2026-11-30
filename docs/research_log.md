@@ -1,5 +1,24 @@
 # Diario de pesquisa -- win-quant-lab
 
+> **CLASSIFICACAO: PROXY DATA** -- TODOS os resultados de backtest
+> registrados neste documento (120 trades, win rate 55%, e todos os
+> experimentos subsequentes de outras familias de estrategia) foram
+> calculados com `^BVSP` (Ibovespa a vista) como SUBSTITUTO do contrato
+> futuro WIN (mini-indice B3), via `yfinance`. `^BVSP` NAO e o contrato
+> futuro real -- nao tem o mesmo valor por ponto, nao tem vencimento, e
+> cotado em unidade de indice, nao em pontos do contrato. **Nao comparar
+> diretamente estes numeros com resultados futuros que usem dados reais
+> do WIN** (mesmo que a metodologia/estrategia seja identica, mudar a
+> fonte de preco pode mudar os resultados). Ver
+> `docs/decisao_fonte_dados_win_2026-11-30.md` (pesquisa de fontes reais
+> disponiveis, concluindo que nenhuma fonte real/gratuita/automatizavel
+> existe hoje para dado intraday do WIN) e `engine/data_provenance.py`
+> (camada de codigo que classifica esse status explicitamente como
+> `PROXY`, nunca `REAL`, e bloqueia novas entradas do paper trading
+> intraday enquanto esse for o caso). Os numeros abaixo NAO foram
+> apagados nem recalculados -- esta nota e so uma classificacao adicional
+> e visivel, nao uma correcao dos resultados.
+
 ## 2026-11-29 -- V1: pipeline ponta-a-ponta (9 agentes, backtest, Monte Carlo, simulacao)
 
 ### O que foi implementado
