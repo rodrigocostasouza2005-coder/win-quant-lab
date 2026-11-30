@@ -147,6 +147,55 @@
       "estado": "VALIDATION_nao_promovida",
       "motivo_decisao": "Sistema formal de estados (engine/strategy_state.py) aplicado retroativamente. Estrategia passa Gate1 (BACKTEST, N>=30, look-ahead auditado ausente) e Gate2 (sem reprovacao decisiva: PF>1, expectancy>0, sem degradacao OOS). Dos 6 criterios de promocao a PAPER_TRADING, 5 passam (N>=50, PF>1.2 com margem, max_drawdown dentro do limite, out-of-sample nao degradou -- na verdade melhorou, parametro robusto na sensibilidade) mas 1 FALHA: Monte Carlo bootstrap (5000 cenarios) mostra retorno p5 negativo (-0.10%), ou seja, ha uma cauda de cenarios plausiveis (sob re-amostragem da ordem dos mesmos 83 trades) onde o resultado final e negativo. Isto, combinado com o IC95% Wilson do win rate incluir 50% e o Sortino (0.164) ser bem mais fraco que o Sharpe (0.366) -- penalizando mais o downside -- significa que a evidencia estatistica ainda NAO e suficiente para confiar em execucao continua, mesmo que o resultado nominal pareca positivo. Nao e REJECTED (sem reprovacao decisiva) nem PAPER_TRADING (criterio de promocao nao cumprido 100%). Comparacao com benchmark (buy-and-hold ^BVSP no mesmo periodo: +110,47% vs. retorno da estrategia +0,38%) e extremamente desfavoravel em termos nominais, mas NAO e comparavel 1:1: a estrategia aloca so 1% do capital por trade e fica exposta ~22% dos dias de pregao no periodo, enquanto o benchmark fica 100% exposto 100% do tempo -- a comparacao serve para contextualizar magnitude, nao para concluir que a estrategia e inferior ao benchmark em base ajustada ao risco.",
       "data_registro": "2026-11-30T01:20:21.023758+00:00"
+    },
+    {
+      "id": 4,
+      "hipotese": "Reversao a media via z-score (|z|>=2 sobre SMA/STD de 20 dias), confirmada por volume NAO elevado -- segunda familia de hipotese (Fase 4 do roadmap), conceitualmente oposta ao breakout (continuacao vs. reversao). Ver research/002-mean-reversion-zscore/hypothesis.md.",
+      "familia": "mean_reversion_zscore",
+      "parametros": {
+        "janela": 20,
+        "z_limiar": 2.0,
+        "filtro_volume_multiplicador_maximo": 1.2,
+        "multiplicador_atr_stop": 2.0,
+        "max_barras_holding": 5,
+        "risco_por_operacao": 0.01
+      },
+      "dataset_periodo": "2017-12-28 a 2026-11-06 (periodo real coberto pelos 72 trades), diario, 6 ativos",
+      "versao_codigo": "pre-commit Fase 4 (apos refactor agents/strategy.py)",
+      "resultado_resumo": {
+        "estado_formal": "REJECTED",
+        "motivo_rejeicao": "Degradacao severa fora da amostra: in-sample PF=1.265/win_rate=58%/expectancy=+0.25, out-of-sample PF=0.79/win_rate=41%/expectancy=-0.20 (passa de lucrativo para PERDEDOR). Sinal de overfitting/instabilidade de regime, nao de edge real.",
+        "n_trades": 72,
+        "win_rate": 0.5278,
+        "win_rate_ic95_wilson": [
+          0.414,
+          0.6387
+        ],
+        "profit_factor": 1.1205,
+        "expectancy_capital": 0.112,
+        "max_drawdown": -0.001344,
+        "sharpe_ratio_anualizado": 0.1348,
+        "sortino_ratio_anualizado": 0.0545,
+        "montecarlo_retorno_p5": -0.0027,
+        "out_of_sample": {
+          "in_sample_n": 50,
+          "in_sample_pf": 1.2653,
+          "in_sample_win_rate": 0.58,
+          "in_sample_expectancy": 0.2475,
+          "out_sample_n": 22,
+          "out_sample_pf": 0.7875,
+          "out_sample_win_rate": 0.4091,
+          "out_sample_expectancy": -0.196,
+          "degradou": true
+        },
+        "benchmark_buy_and_hold_bvsp_mesmo_periodo": 1.2054,
+        "retorno_estrategia_mesmo_periodo": 0.0008,
+        "sensibilidade_parametro": "CAOTICA, nao-robusta: z_limiar=1.5 produz expectancy NEGATIVA (-0.052, Sharpe -0.02); z=2.0 (producao) fraco positivo; z=2.5 produz PF=3.9/Sharpe=0.74 mas com apenas 11 trades (abaixo do minimo N_MINIMO_BACKTEST=30) -- resultado aparentemente forte em z=2.5 e amostra PEQUENA DEMAIS para ser confiavel, nao foi adotado como novo parametro de producao.",
+        "parametro_robusto": false
+      },
+      "estado": "REJECTED",
+      "motivo_decisao": "Segunda familia de estrategia (reversao a media) avaliada formalmente via engine/strategy_state.py. REJECTED por degradacao severa fora da amostra (gate decisivo, nao ambiguo) -- a estrategia era lucrativa no periodo in-sample (2017-2024) e PERDEDORA no periodo out-of-sample (2024-2026), o oposto do que aconteceu com o breakout (que nao degradou). Analise de sensibilidade de parametro reforca a conclusao: variar z_limiar de 1.5 a 2.5 produz resultados CAOTICOS (de expectancy negativa a aparentemente excelente com amostra demasiado pequena pra confiar), nao a variacao suave observada no breakout (Fase 3). O parametro de producao (z=2.0, janela=20) NAO foi alterado para z=2.5 apesar do resultado nominal melhor -- isso seria exatamente o tipo de otimizacao de parametro pos-hoc que a integridade quantitativa do projeto proibe explicitamente. Conclusao: nao ha evidencia de edge real nesta formulacao da hipotese de reversao a media -- fica registrado como REJECTED, nao re-tentado sem uma reformulacao de hipotese genuinamente nova (ex: outro filtro de confirmacao, outra definicao de \"extremo\").",
+      "data_registro": "2026-11-30T01:33:02.465525+00:00"
     }
   ]
 }

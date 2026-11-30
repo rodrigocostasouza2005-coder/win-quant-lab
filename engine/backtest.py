@@ -37,6 +37,7 @@ from agents.committee_agent import CommitteeAgent
 from agents.context_agent import ContextAgent
 from agents.market_agent import MarketAgent
 from agents.risk_agent import EstadoRisco, RiskAgent
+from agents.strategy import EstrategiaSinal
 from agents.win_agent import WinAgent
 from engine.data_loader import TICKERS, load_all
 from engine.execution import simular_fechamento
@@ -72,13 +73,21 @@ def run_backtest(
     capital_inicial: float = CAPITAL_INICIAL_PADRAO,
     n_lookback_win: int = 20,
     multiplicador_atr_stop: float | None = None,
+    estrategia_win: EstrategiaSinal | None = None,
 ) -> ResultadoBacktest:
     """`multiplicador_atr_stop`:so para analise de sensibilidade de
     parametro (Fase 3, `docs/fase3_sistema_estados_2026-11-29.md`) -- `None`
     (padrao) preserva o comportamento de producao exato, usando o
     `MULTIPLICADOR_ATR_STOP` default de `engine.position_manager.abrir_posicao`.
     Nunca usado para "otimizar" o parametro de producao, so para medir
-    robustez (o valor de producao continua sendo o default do modulo)."""
+    robustez (o valor de producao continua sendo o default do modulo).
+
+    `estrategia_win`: Fase 4 (`docs/fase4_segunda_familia_estrategia_2026-11-29.md`)
+    -- permite rodar o backtest com uma familia de estrategia diferente do
+    breakout (ex: `agents.strategy.EstrategiaMeanReversion`). `None`
+    (padrao) usa o breakout de producao, via `WinAgent(n_lookback=...)`
+    exatamente como antes desta fase -- nenhum comportamento de producao
+    muda."""
     if dados is None:
         dados = load_all()
 
@@ -92,7 +101,7 @@ def run_backtest(
 
     agentes_mercado = {nome: MarketAgent(TICKERS[nome], nome) for nome in MERCADOS_GLOBAIS}
     context_agent = ContextAgent()
-    win_agent = WinAgent(TICKERS[WIN_NOME], WIN_NOME, n_lookback=n_lookback_win)
+    win_agent = WinAgent(TICKERS[WIN_NOME], WIN_NOME, n_lookback=n_lookback_win, estrategia=estrategia_win)
     risk_agent = RiskAgent()
     committee_agent = CommitteeAgent()
 

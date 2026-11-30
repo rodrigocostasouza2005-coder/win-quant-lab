@@ -29,6 +29,7 @@ import pandas as pd
 
 from agents.base import ContextRead, WinSignal
 from agents.market_agent import MarketAgent
+from agents.strategy import EstrategiaBreakoutFalseBreakout, EstrategiaSinal
 
 N_LOOKBACK_PADRAO = 20
 FILTRO_VOLUME_MULTIPLICADOR = 1.2
@@ -36,57 +37,42 @@ VOLUME_MEDIA_JANELA = 20
 
 
 class WinAgent:
-    def __init__(self, ticker: str = "^BVSP", nome: str = "win_proxy_bvsp", n_lookback: int = N_LOOKBACK_PADRAO):
+    """Fase 4: a deteccao de setup foi extraida para `agents/strategy.py`
+    (`EstrategiaSinal`) -- `WinAgent` agora so aplica a logica GENERICA
+    (comum a qualquer familia de estrategia) de combinar o setup
+    detectado com o `ContextRead` para produzir confianca final. O
+    default (`estrategia=None`) usa `EstrategiaBreakoutFalseBreakout` com
+    os MESMOS parametros de antes -- comportamento byte-a-byte identico
+    ao pre-Fase 4 (ver `tests/test_strategy.py` para a prova de
+    regressao)."""
+
+    def __init__(
+        self,
+        ticker: str = "^BVSP",
+        nome: str = "win_proxy_bvsp",
+        n_lookback: int = N_LOOKBACK_PADRAO,
+        estrategia: EstrategiaSinal | None = None,
+    ):
         self.ticker = ticker
         self.nome = nome
         self.n_lookback = n_lookback
         self._market_agent = MarketAgent(ticker, nome)
-
-    def _detecta_breakout(self, df: pd.DataFrame) -> tuple[str, bool]:
-        """Retorna (setup, volume_confirma).
-
-        setup: "breakout_alta" | "breakout_baixa" | "nenhum"
-        volume_confirma: True se o volume do dia atual for >= 1.2x a media
-        movel de 20 dias de volume. Se nao houver dado de volume confiavel
-        (comum em indices como ^BVSP via yfinance), o filtro de volume e
-        tratado como NAO confirmado (conservador) e isso fica registrado no
-        motivo do sinal.
-        """
-        if len(df) < self.n_lookback + 1:
-            return "nenhum", False
-
-        janela_anterior = df.iloc[-(self.n_lookback + 1):-1]
-        close_atual = df["Close"].iloc[-1]
-        high_max = janela_anterior["High"].max()
-        low_min = janela_anterior["Low"].min()
-
-        if close_atual > high_max:
-            setup = "breakout_alta"
-        elif close_atual < low_min:
-            setup = "breakout_baixa"
-        else:
-            setup = "nenhum"
-
-        volume_confirma = False
-        if setup != "nenhum" and "Volume" in df.columns:
-            media_volume = df["Volume"].rolling(VOLUME_MEDIA_JANELA).mean().iloc[-1]
-            volume_atual = df["Volume"].iloc[-1]
-            if media_volume and media_volume > 0:
-                volume_confirma = bool(volume_atual >= FILTRO_VOLUME_MULTIPLICADOR * media_volume)
-
-        return setup, volume_confirma
+        self.estrategia: EstrategiaSinal = estrategia if estrategia is not None else EstrategiaBreakoutFalseBreakout(
+            n_lookback=n_lookback,
+            filtro_volume_multiplicador=FILTRO_VOLUME_MULTIPLICADOR,
+            volume_media_janela=VOLUME_MEDIA_JANELA,
+        )
 
     def read(self, df: pd.DataFrame, contexto: ContextRead) -> WinSignal:
-        setup, volume_confirma = self._detecta_breakout(df)
+        deteccao = self.estrategia.detectar(df)
 
-        if setup == "nenhum" or not volume_confirma:
-            motivo = "sem rompimento valido" if setup == "nenhum" else (
-                f"{setup} detectado mas sem confirmacao de volume "
-                f"(>= {FILTRO_VOLUME_MULTIPLICADOR}x media de {VOLUME_MEDIA_JANELA}d)"
+        if deteccao.setup == "nenhum" or not deteccao.confirmado:
+            return WinSignal(
+                setup="nenhum", direcao="nenhuma", confirma_contexto=False, confianca=0.0, motivo=deteccao.motivo
             )
-            return WinSignal(setup="nenhum", direcao="nenhuma", confirma_contexto=False, confianca=0.0, motivo=motivo)
 
-        direcao = "compra" if setup == "breakout_alta" else "venda"
+        setup = deteccao.setup
+        direcao = deteccao.direcao
         direcao_contexto_esperada = "compra" if contexto.risk_appetite == "risk-on" else (
             "venda" if contexto.risk_appetite == "risk-off" else None
         )
@@ -96,13 +82,13 @@ class WinAgent:
         if confirma_contexto:
             confianca = min(confianca_base + 0.25 * contexto.confidence, 0.95)
             motivo = (
-                f"{setup} com volume confirmado; direcao ({direcao}) alinhada ao "
+                f"{deteccao.motivo}; direcao ({direcao}) alinhada ao "
                 f"contexto global ({contexto.risk_appetite})"
             )
         else:
             confianca = max(confianca_base - 0.25, 0.2)
             motivo = (
-                f"{setup} com volume confirmado; direcao ({direcao}) DIVERGE do "
+                f"{deteccao.motivo}; direcao ({direcao}) DIVERGE do "
                 f"contexto global ({contexto.risk_appetite}) -- confianca reduzida, sinal mantido"
             )
 
