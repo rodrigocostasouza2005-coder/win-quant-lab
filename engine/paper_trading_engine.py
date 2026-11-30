@@ -399,7 +399,21 @@ def encerrar_sessao(
     return estado
 
 
-def _fechar_posicao(estado: EstadoSessao, preco_saida: float, motivo: str) -> dict:
+def _fechar_posicao(estado: EstadoSessao, preco_saida: float, motivo: str, data_saida_candle=None) -> dict:
+    """`data_saida_candle`: timestamp do CANDLE que efetivamente disparou
+    o fechamento (stop/tempo_maximo/fechamento_pregao -- eventos
+    DECIDIDOS PELO MERCADO). Quando informado, usado como `data_saida`
+    do trade, em vez de `datetime.now()` -- consistencia com
+    `data_entrada` (ja usa o timestamp do candle de entrada, nao o
+    momento em que o tick processou). Sem isso, `data_saida` ficaria
+    atrasada pelo mesmo atraso estrutural do yfinance (~20min, ver
+    auditoria) em relacao ao instante real em que o mercado atingiu o
+    nivel -- quebraria a quebra "por horario" do analytics para saidas.
+
+    Quando `None` (kill_switch_acionado, encerramento_manual_sessao):
+    o fechamento e um evento OPERACIONAL (decidido por quem opera o
+    sistema, nao pelo mercado em si) -- `datetime.now()` e, nesse caso,
+    a representacao CORRETA do momento do evento, nao uma aproximacao."""
     pos_dict = estado.posicao_aberta
     posicao = PosicaoAberta(
         data_entrada=pos_dict["data_entrada"],
@@ -436,7 +450,9 @@ def _fechar_posicao(estado: EstadoSessao, preco_saida: float, motivo: str) -> di
         # datetime completo). "data_entrada_ts" so existe no dict de
         # POSICAO em memoria -- precisa ser copiado explicitamente aqui.
         "data_entrada": pos_dict["data_entrada_ts"],
-        "data_saida": datetime.now(timezone.utc).isoformat(),
+        "data_saida": (
+            data_saida_candle.isoformat() if data_saida_candle is not None else datetime.now(timezone.utc).isoformat()
+        ),
         "preco_entrada": pos_dict["preco_entrada"],
         "preco_saida": preco_saida,
         "quantidade_simulada": pos_dict["quantidade_simulada"],
@@ -537,7 +553,7 @@ def tick(
         if not status_merc.aberto:
             if estado.posicao_aberta is not None and status_merc.motivo.startswith("depois do fechamento"):
                 preco_fechamento = float(df_win["Close"].iloc[-1])
-                _fechar_posicao(estado, preco_fechamento, "fechamento_pregao")
+                _fechar_posicao(estado, preco_fechamento, "fechamento_pregao", data_saida_candle=df_win.index[-1])
             _registrar_evento("mercado_fechado", status_merc.motivo, sessao_id=estado.sessao_id)
             _salvar_estado(estado)
             return {"status": "mercado_fechado", "motivo": status_merc.motivo}
@@ -585,10 +601,19 @@ def tick(
                 nivel_stop=estado.posicao_aberta["nivel_stop_atual"],
                 barras_desde_entrada=estado.posicao_aberta.get("barras_desde_entrada", 0),
             )
-            for _, barra in barras_nao_avaliadas.iterrows():
+            for timestamp_barra, barra in barras_nao_avaliadas.iterrows():
                 resultado_saida = avaliar_saida(posicao_pm, barra, max_barras_holding=MAX_BARRAS_HOLDING_INTRADAY)
                 if resultado_saida is not None:
-                    _fechar_posicao(estado, resultado_saida["preco_saida"], resultado_saida["motivo"])
+                    # timestamp_barra = o CANDLE que efetivamente disparou
+                    # o fechamento (stop/tempo_maximo) -- nao o instante em
+                    # que o tick processou (ver docstring de _fechar_posicao,
+                    # bug real encontrado no 1o trade: data_saida usava
+                    # datetime.now(), ficando ~20min atrasada do evento real
+                    # de mercado por causa do atraso estrutural do yfinance).
+                    _fechar_posicao(
+                        estado, resultado_saida["preco_saida"], resultado_saida["motivo"],
+                        data_saida_candle=timestamp_barra,
+                    )
                     break
                 estado.posicao_aberta["barras_desde_entrada"] = posicao_pm.barras_desde_entrada
 

@@ -580,3 +580,102 @@ def test_trade_fechado_e_classificavel_por_horario_no_analytics(tmp_path, monkey
     # 12h00, + 1 barra de _concat_barra = 12h05), nao em _agora_mercado_aberto
     # (que so controla o status do mercado, nao o timestamp do candle).
     assert "12h" in resultado
+
+
+# --- data_saida deve ser o timestamp do CANDLE, nao o instante do tick (continuacao da auditoria) ---
+
+
+def test_data_saida_por_stop_usa_timestamp_do_candle_nao_agora(tmp_path, monkeypatch):
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    estado = ptem._ler_estado()
+    nivel_stop = estado.posicao_aberta["nivel_stop_atual"]
+
+    df = _concat_barra(df, close=nivel_stop - 1, high=nivel_stop + 0.1, low=nivel_stop - 2)
+    candle_do_stop = df.index[-1]
+    fonte.set_df(df)
+    # chama o tick MUITO depois (simula o atraso real do yfinance) --
+    # data_saida deve refletir o CANDLE, nao esse "agora" tardio.
+    agora_tardio = _agora_mercado_aberto() + timedelta(minutes=25)
+    ptem.tick(agora=agora_tardio, intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    trade = ptem.ler_trades()[0]
+    assert trade["data_saida"] == candle_do_stop.isoformat()
+    assert trade["data_saida"] != agora_tardio.isoformat()
+
+
+def test_data_saida_por_tempo_maximo_usa_timestamp_do_ultimo_candle(tmp_path, monkeypatch):
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    agora = _agora_mercado_aberto()
+    for _ in range(ptem.MAX_BARRAS_HOLDING_INTRADAY):
+        df = _concat_barra(df, close=110.0, high=110.3, low=109.8)
+        fonte.set_df(df)
+        agora += timedelta(minutes=5)
+        ptem.tick(agora=agora, intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    trade = ptem.ler_trades()[0]
+    assert trade["data_saida"] == df.index[-1].isoformat()
+
+
+def test_data_saida_por_fechamento_de_pregao_usa_timestamp_do_ultimo_candle(tmp_path, monkeypatch):
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    ultimo_candle = df.index[-1]
+    agora_apos_fechamento = datetime(2026, 11, 30, 17, 1, tzinfo=FUSO_B3)
+    ptem.tick(agora=agora_apos_fechamento, intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    trade = ptem.ler_trades()[0]
+    assert trade["data_saida"] == ultimo_candle.isoformat()
+    assert trade["data_saida"] != agora_apos_fechamento.isoformat()
+
+
+def test_data_saida_por_encerramento_manual_usa_agora_deliberadamente(tmp_path, monkeypatch):
+    # Diferente dos casos acima: encerramento manual e um evento
+    # OPERACIONAL (decidido por quem opera, nao pelo mercado) --
+    # datetime.now() e a representacao CORRETA aqui, nao uma aproximacao.
+    _abrir_posicao_long(tmp_path, monkeypatch)
+    antes = datetime.now(timezone.utc)
+    ptem.encerrar_sessao(preco_fechamento=115.0)
+    depois = datetime.now(timezone.utc)
+
+    trade = ptem.ler_trades()[0]
+    data_saida = datetime.fromisoformat(trade["data_saida"])
+    assert antes <= data_saida <= depois
+
+
+def test_data_saida_por_kill_switch_usa_agora_deliberadamente(tmp_path, monkeypatch):
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    ptem.ativar_kill_switch("teste")
+    df = _concat_barra(df, close=112.0)
+    fonte.set_df(df)
+
+    antes = datetime.now(timezone.utc)
+    ptem.tick(agora=_agora_mercado_aberto() + timedelta(minutes=5), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+    depois = datetime.now(timezone.utc)
+
+    trade = ptem.ler_trades()[0]
+    data_saida = datetime.fromisoformat(trade["data_saida"])
+    assert antes <= data_saida <= depois
+
+
+def test_analytics_por_horario_usa_horario_real_de_entrada_e_saida(tmp_path, monkeypatch):
+    from engine.paper_trading_analytics import resumo_por_horario
+
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    agora = _agora_mercado_aberto()
+    for _ in range(ptem.MAX_BARRAS_HOLDING_INTRADAY):
+        df = _concat_barra(df, close=110.0, high=110.3, low=109.8)
+        fonte.set_df(df)
+        agora += timedelta(minutes=5)
+        ptem.tick(agora=agora, intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    trades = ptem.ler_trades()
+    trade = trades[0]
+    hora_entrada_real = trade["data_entrada"].split("T")[1][:2]
+    hora_saida_real = trade["data_saida"].split("T")[1][:2]
+
+    resultado = resumo_por_horario(trades)
+    assert f"{hora_entrada_real}h" in resultado
+    # entrada e saida sao horas DIFERENTES aqui (12 barras de 5min = 1h
+    # depois) -- prova que resumo_por_horario usa data_entrada (nao
+    # confunde com data_saida), consistente com a decisao de design
+    # documentada em engine/paper_trading_analytics.py.
+    assert hora_entrada_real != hora_saida_real
