@@ -43,6 +43,25 @@ Confirmado via execução real contra `engine.backtest.run_backtest()`:
 consistente com `simular_fechamento`, auditado de forma independente
 (não assumido).
 
+## Extensão: validado contra as 5 estratégias, não só o breakout
+
+Rodado também contra as 4 outras famílias (cada uma com seu próprio
+backtest completo, não reaproveitando o resultado do breakout):
+
+| Estratégia | N trades | Verificados | Discrepâncias | Íntegro |
+|---|---|---|---|---|
+| breakout_false_breakout | 83 | 83 | 0 | ✓ |
+| mean_reversion_zscore | 72 | 72 | 0 | ✓ |
+| trend_following_medias_moveis | 15 | 15 | 0 | ✓ |
+| volatility_expansion_contraction | 52 | 52 | 0 | ✓ |
+| momentum_absoluto | 31 | 31 | 0 | ✓ |
+
+**253 trades reais, 253 verificados, 0 discrepâncias.** O motor de
+backtest calcula P&L corretamente em todos os caminhos de código
+exercitados pelas 5 famílias testadas até agora — não só no caso mais
+comum (breakout), que seria o único "testado de fato" se eu tivesse
+parado na primeira verificação.
+
 ## Lição para o resto do laboratório
 
 Qualquer novo consumidor desta ferramenta (ex: auditar trades do
