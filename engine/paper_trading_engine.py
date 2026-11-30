@@ -30,23 +30,34 @@ nao e uma limitacao arbitraria -- e o reflexo exato de "1 instrumento x
 viva, o Portfolio Manager (`engine/portfolio_manager.py`, Fase 5) e quem
 decide alocacao entre eles -- fora do escopo deste motor.
 
-## Hipotese de execucao (documentada, nao escondida)
+## Hipotese de execucao (documentada, nao escondida) + atraso MEDIDO da fonte de dados
 
 Entrada e saida por tempo maximo executam no CLOSE do candle que gerou
 o sinal/evento -- a MESMA convencao ja usada em `engine/backtest.py` e
 `engine/simulate.py` (nao e uma mudanca para este motor). Isto e uma
 aproximacao: em producao real, so se sabe que um candle "fechou" quando
 o PROXIMO candle comeca a se formar -- executar exatamente no Close
-registrado seria, em teoria, antecipar esse instante. Na pratica, como
-este motor e acionado por um agendador externo (Windows Task
-Scheduler) configurado para rodar APOS a janela do candle ja ter
-decorrido (nao exatamente no instante do fechamento), o preco de Close
-que o yfinance retorna ja e, na maioria dos ciclos, informacao
-genuinamente passada (nao futura) no momento em que o tick roda -- a
-aproximacao erra por minutos, nao por antecipar o preco. Saida por
-STOP e diferente: usa o proprio `nivel_stop` (nao o Close), ja
-documentado em `engine/position_manager.py`. Nenhuma execucao usa
-preco de uma barra ainda nao observada pelo tick atual.
+registrado seria, em teoria, antecipar esse instante. Isso NUNCA e
+look-ahead (o tick so usa o candle mais recente ja disponivel na
+fonte), mas a MAGNITUDE do atraso importa para interpretar o sistema
+corretamente -- e foi MEDIDA, nao suposta:
+
+**Achado empirico (2026-11-30, 10h05-10h30 B3, 6 ticks reais)**: o
+candle mais recente que o yfinance entrega para `^BVSP` intraday fica
+~20,1 minutos ATRAS do horario real no momento do tick (desvio <3min
+entre as 6 medicoes -- extremamente consistente, nao e ruido de rede
+pontual). Ou seja: este NAO e um sistema de decisao em tempo real no
+sentido estrito -- e uma simulacao que reage a informacao de mercado
+com ~20 minutos de atraso estrutural, inerente a fonte de dados
+gratuita usada (nao ao agendador nem ao motor). `health_check()`
+(`STALENESS_ALERTA_MINUTOS=35`) foi calibrado com base nesta medicao,
+para nao confundir o atraso estrutural ESPERADO com uma falha real do
+agendador.
+
+Saida por STOP e diferente: usa o proprio `nivel_stop` (nao o Close),
+ja documentado em `engine/position_manager.py`. Nenhuma execucao usa
+preco de uma barra ainda nao observada pelo tick atual -- a limitacao
+aqui e de FRESCOR do dado disponivel, nao de look-ahead.
 
 ## Volume intraday desativado (achado empirico, nao escondido)
 
@@ -101,7 +112,20 @@ COOLDOWN_BARRAS_APOS_SAIDA = 1  # nao reabre no mesmo candle em que uma posicao 
 INTERVALO_REFRESH_CONTEXTO = timedelta(minutes=30)
 LOCK_STALE_APOS_SEGUNDOS = 120
 MAX_POSICOES_SIMULTANEAS = 1  # ver docstring do modulo -- 1 instrumento x 1 estrategia nesta versao
-STALENESS_ALERTA_MINUTOS = 20  # usado por health_check() -- ver docstring da funcao
+STALENESS_ALERTA_MINUTOS = 35
+"""Usado por health_check() -- ver docstring da funcao.
+
+Valor calibrado por MEDICAO EMPIRICA REAL (nao suposicao): em
+2026-11-30, 10h05-10h30, 6 ticks reais consecutivos contra o yfinance
+mostraram um atraso ESTRUTURAL e MUITO consistente de ~20,1 minutos
+entre o horario real e o candle mais recente disponivel (desvio <3min
+entre as 6 medicoes) -- nao e lentidao do agendador, e uma
+caracteristica da fonte de dados gratuita em si (ver
+docs/auditoria_operacional_paper_trading_2026-11-30.md, secao
+"Achado critico"). Um limiar de 20min (o valor original, antes desta
+medicao) dispararia alerta falso SEMPRE, mesmo com o sistema
+funcionando perfeitamente -- 35min da margem pra ~3 ticks (15min) de
+atraso REAL alem do atraso estrutural conhecido antes de alertar."""
 
 WIN_NOME = "win"
 

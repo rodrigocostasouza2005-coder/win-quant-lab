@@ -207,7 +207,9 @@ with aba_paper_trading:
         "PAPER TRADING INTRADAY -- ainda simulacao, dinheiro ficticio. Fonte: yfinance "
         f"({INTERVAL_PADRAO}, {PERIODO_PADRAO}), proxy ^BVSP. Filtro de VOLUME DESATIVADO "
         "(volume intraday do proxy e sempre zero -- achado documentado na auditoria). "
-        "Latencia/confiabilidade em tempo real AINDA NAO foi validada em pregao real."
+        "ATRASO MEDIDO de ~20 minutos entre o horario real e o candle mais recente disponivel "
+        "(medicao empirica real, nao suposicao) -- isto NAO e tempo real estrito, e simulacao "
+        "reagindo a dado com atraso estrutural da fonte gratuita."
     )
 
     pt_estado = ler_estado()

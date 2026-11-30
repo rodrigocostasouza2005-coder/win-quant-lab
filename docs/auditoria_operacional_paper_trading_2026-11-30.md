@@ -89,7 +89,42 @@ corrigido lendo o timestamp real persistido em vez de assumir.
 
 ---
 
-## 4. Resumo
+## 4. Achado crítico pós-ativação: atraso ESTRUTURAL de ~20 minutos no yfinance (medido, não suposto)
+
+O próprio `health_check()` recém-criado, rodado contra a sessão real já
+em operação, acusou `atraso_alerta=True` — investigação (não assumida
+como falha do agendador) revelou a causa real: medindo os 6 primeiros
+ticks reais (`engine.scheduler`/Task Scheduler, 10h05–10h30 B3), o
+candle mais recente que o yfinance entrega para `^BVSP` intraday fica
+**consistentemente ~20,1 minutos atrás** do horário real do tick
+(desvio menor que 3 minutos entre as 6 medições — não é instabilidade
+pontual de rede, é uma característica estrutural da fonte gratuita).
+
+| Tick (hora real) | Candle mais recente disponível | Atraso |
+|---|---|---|
+| 10h22 | 10h05 | 17,5 min |
+| 10h30 | 10h10 | 20,1 min |
+| 10h35 | 10h15 | 20,1 min |
+| 10h40 | 10h20 | 20,1 min |
+| 10h45 | 10h25 | 20,1 min |
+| 10h50 | 10h30 | 20,1 min |
+
+**Consequência prática**: `STALENESS_ALERTA_MINUTOS` original (20min)
+dispararia alerta falso **sempre**, mesmo com o agendador funcionando
+perfeitamente — porque 20min é, na prática, o próprio atraso normal da
+fonte, não um sinal de problema. Recalibrado para **35 minutos**
+(margem de ~3 ticks acima do atraso estrutural conhecido antes de
+alertar).
+
+**Isto também muda como o sistema deve ser descrito**: não é
+"tempo real" no sentido estrito — é simulação reagindo a dado com
+~20 minutos de atraso estrutural. Atualizado no aviso do Streamlit e
+no docstring do módulo, para nunca dar a impressão de operação ao vivo
+instantânea quando na prática há esse atraso medido.
+
+---
+
+## 5. Resumo
 
 Fortalecimento operacional do Paper Trading Engine: kill switch
 dedicado (com semântica de fechamento seguro de posição, diferente do
