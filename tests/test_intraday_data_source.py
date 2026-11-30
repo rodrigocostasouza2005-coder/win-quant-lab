@@ -61,3 +61,56 @@ def test_load_intraday_funciona_mesmo_se_cache_falhar(monkeypatch):
 class Pseudo_path_que_falha:
     def mkdir(self, *a, **k):
         raise OSError("falha simulada de disco")
+
+
+# --- Sanity check de preco (missao 2026-11-30 -- gap real de auditoria) ---
+
+
+def _df_com_candle_negativo(n=30):
+    df = _df_sintetico(n)
+    df.loc[df.index[10], "Close"] = -1.0
+    return df
+
+
+def _df_com_preco_zero(n=30):
+    df = _df_sintetico(n)
+    df.loc[df.index[10], "Open"] = 0.0
+    return df
+
+
+def _df_com_salto_implausivel(n=30):
+    df = _df_sintetico(n)
+    # candle 15 pula 50% em relacao ao candle 14 -- bem acima do limiar
+    # de 10% calibrado para barras de 5min do WIN (ver LIMIAR_SALTO_PCT_INTRADAY).
+    df.loc[df.index[15], ["Open", "High", "Low", "Close"]] = df.loc[df.index[14], "Close"] * 1.5
+    return df
+
+
+def test_load_intraday_rejeita_candle_com_preco_negativo(monkeypatch, tmp_path):
+    monkeypatch.setattr(mod.yf, "download", lambda *a, **k: _df_com_candle_negativo())
+    source = YFinanceIntradaySource(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError, match="preco <= 0"):
+        source.load_intraday("win", "^BVSP")
+
+
+def test_load_intraday_rejeita_candle_com_preco_zero(monkeypatch, tmp_path):
+    monkeypatch.setattr(mod.yf, "download", lambda *a, **k: _df_com_preco_zero())
+    source = YFinanceIntradaySource(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError, match="preco <= 0"):
+        source.load_intraday("win", "^BVSP")
+
+
+def test_load_intraday_rejeita_salto_implausivel_de_preco(monkeypatch, tmp_path):
+    monkeypatch.setattr(mod.yf, "download", lambda *a, **k: _df_com_salto_implausivel())
+    source = YFinanceIntradaySource(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError, match="salto implausivel"):
+        source.load_intraday("win", "^BVSP")
+
+
+def test_load_intraday_aceita_candle_normal_sem_quebrar(monkeypatch, tmp_path):
+    # Dado "bom" (mesmo usado pelos outros testes deste arquivo) nunca
+    # deve ser rejeitado -- sem regressao no caso feliz.
+    monkeypatch.setattr(mod.yf, "download", lambda *a, **k: _df_sintetico())
+    source = YFinanceIntradaySource(cache_dir=tmp_path)
+    df = source.load_intraday("win", "^BVSP")
+    assert len(df) == 50

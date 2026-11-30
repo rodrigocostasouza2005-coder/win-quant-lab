@@ -25,6 +25,24 @@ from typing import Protocol, runtime_checkable
 import pandas as pd
 import yfinance as yf
 
+from engine.price_sanity import validar_candles_ohlc
+
+LIMIAR_SALTO_PCT_DIARIO_WIN = 0.25
+"""Heuristico (missao 2026-11-30, gap real de auditoria -- ver
+`engine/price_sanity.py`): 25% de variacao Close-a-Close entre barras
+DIARIAS do WIN (proxy ^BVSP). Calibrado empiricamente contra os ~10 anos
+de dado real ja cacheado neste projeto -- o maior salto diario real
+observado foi ~14,8% (2020-03-12, crash do COVID); 25% da margem
+confortavel acima do pior caso historico real, sem ficar tao solto que
+pare de pegar corrupcao obvia de dado (ex: erro de casa decimal). NAO e
+aplicado aos outros 5 mercados de contexto (sp500/nasdaq/bitcoin/ouro/
+petroleo) -- alguns deles tem saltos diarios reais e legitimos bem
+maiores (ex: bitcoin ja teve >35% em 1 dia real) que invalidariam esse
+limiar para eles; o preco <= 0 tambem NAO se aplica a eles (petroleo
+foi a -37.63 em 2020-04-20, um evento REAL de mercado, nao corrupcao).
+Esta validacao e deliberadamente restrita ao WIN -- e o unico ativo cujo
+preco esta diretamente ligado a execucao/stop/P&L deste laboratorio."""
+
 TICKERS = {
     "sp500": "^GSPC",
     "nasdaq": "^IXIC",
@@ -92,6 +110,10 @@ class YFinanceSource:
         if caminho.exists() and not refresh:
             df = pd.read_parquet(caminho)
             df.index = pd.to_datetime(df.index)
+            if nome == "win":
+                validar_candles_ohlc(
+                    df, limiar_salto_pct=LIMIAR_SALTO_PCT_DIARIO_WIN, contexto=f"daily {nome} ({ticker}) [cache]"
+                )
             return df
 
         df = yf.download(ticker, period=periodo, interval="1d", auto_adjust=True, progress=False)
@@ -105,6 +127,12 @@ class YFinanceSource:
 
         df = df[["Open", "High", "Low", "Close", "Volume"]].copy()
         df.index.name = "Date"
+        if nome == "win":
+            # Validacao restrita ao WIN -- ver docstring de
+            # LIMIAR_SALTO_PCT_DIARIO_WIN sobre por que os outros 5
+            # mercados de contexto (ex: petroleo, que teve preco real
+            # negativo em 2020) NAO passam por esta checagem.
+            validar_candles_ohlc(df, limiar_salto_pct=LIMIAR_SALTO_PCT_DIARIO_WIN, contexto=f"daily {nome} ({ticker})")
         df.to_parquet(caminho)
         return df
 
