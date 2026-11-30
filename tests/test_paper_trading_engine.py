@@ -679,3 +679,40 @@ def test_analytics_por_horario_usa_horario_real_de_entrada_e_saida(tmp_path, mon
     # confunde com data_saida), consistente com a decisao de design
     # documentada em engine/paper_trading_analytics.py.
     assert hora_entrada_real != hora_saida_real
+
+
+# --- Cache de leitura de mercado (LIVE QUANT DESK, 2026-11-30) ---
+
+
+def test_leitura_win_cache_populado_todo_tick(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    df = _barras_quietas(60)  # precisa >= SMA_LENTA+1=51 barras p/ MarketAgent
+    fonte = FonteIntradayFake(df)
+    ptem.tick(agora=_agora_mercado_aberto(), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    estado = ptem._ler_estado()
+    assert estado.leitura_win_cache is not None
+    assert estado.leitura_win_cache["nome"] == "win"
+
+
+def test_leituras_mercado_cache_populado_junto_com_contexto(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    df = _barras_quietas(60)
+    fonte = FonteIntradayFake(df)
+    ptem.tick(agora=_agora_mercado_aberto(), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    estado = ptem._ler_estado()
+    assert estado.leituras_mercado_cache is not None
+    assert set(estado.leituras_mercado_cache.keys()) == {"sp500", "nasdaq", "bitcoin", "ouro", "petroleo"}
+    assert "trend" in estado.leituras_mercado_cache["sp500"]
+
+
+def test_caches_de_mercado_sobrevivem_a_recarregar_do_disco(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    df = _barras_quietas(60)
+    fonte = FonteIntradayFake(df)
+    ptem.tick(agora=_agora_mercado_aberto(), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    estado_recarregado = ptem._ler_estado()
+    assert estado_recarregado.leitura_win_cache is not None
+    assert estado_recarregado.leituras_mercado_cache is not None

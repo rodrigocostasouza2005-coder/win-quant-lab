@@ -150,6 +150,14 @@ class EstadoSessao:
     ultimo_candle_processado: str | None = None  # ISO datetime da ultima barra intraday avaliada
     ultima_atualizacao_contexto: str | None = None
     contexto_cache: dict | None = None
+    leituras_mercado_cache: dict | None = None
+    """Cache ADITIVO (missao LIVE QUANT DESK 2026-11-30): dict nome ->
+    `asdict(MarketRead)` dos 5 mercados globais, atualizado na MESMA
+    cadencia de `contexto_cache` (so o dado estruturado que ja era
+    calculado e descartado -- nao muda nenhuma decisao)."""
+    leitura_win_cache: dict | None = None
+    """Idem, para o WIN intraday -- atualizado TODO tick (reusa o
+    df_win ja buscado, sem fetch adicional)."""
     estado_risco: dict = field(default_factory=lambda: asdict(EstadoRisco()))
     barras_cooldown_restantes: int = 0
     n_trades_sessao: int = 0
@@ -183,6 +191,8 @@ def _ler_estado() -> EstadoSessao:
         ultimo_candle_processado=dados.get("ultimo_candle_processado"),
         ultima_atualizacao_contexto=dados.get("ultima_atualizacao_contexto"),
         contexto_cache=dados.get("contexto_cache"),
+        leituras_mercado_cache=dados.get("leituras_mercado_cache"),
+        leitura_win_cache=dados.get("leitura_win_cache"),
         estado_risco=estado_risco,
         barras_cooldown_restantes=dados.get("barras_cooldown_restantes", 0),
         n_trades_sessao=dados.get("n_trades_sessao", 0),
@@ -550,6 +560,17 @@ def tick(
 
         estado.ultimo_erro = None
 
+        # Cache da leitura PROPRIA do WIN intraday (tendencia/momentum/vol/
+        # anomalia/forca) -- reusa o MESMO df_win ja buscado acima, SEM
+        # fetch adicional. Puramente aditivo (so armazena um dado ja
+        # calculavel, nao influencia nenhuma decisao) -- alimenta o
+        # Market Intelligence do LIVE QUANT DESK (missao 2026-11-30).
+        try:
+            leitura_win = WinAgent(TICKERS[WIN_NOME], WIN_NOME).leitura_mercado(df_win)
+            estado.leitura_win_cache = asdict(leitura_win)
+        except Exception:  # noqa: BLE001 -- cache e best-effort, nunca bloqueia o tick
+            pass
+
         if not status_merc.aberto:
             if estado.posicao_aberta is not None and status_merc.motivo.startswith("depois do fechamento"):
                 preco_fechamento = float(df_win["Close"].iloc[-1])
@@ -756,6 +777,7 @@ def _obter_contexto(estado: EstadoSessao, agora: datetime, daily_loader: Callabl
     contexto = ContextAgent().consolidate(leituras)
 
     estado.contexto_cache = asdict(contexto)
+    estado.leituras_mercado_cache = {nome: asdict(leitura) for nome, leitura in leituras.items()}
     estado.ultima_atualizacao_contexto = datetime.now(timezone.utc).isoformat()
     _registrar_evento("contexto_atualizado", contexto.resumo(), sessao_id=estado.sessao_id)
     return contexto
