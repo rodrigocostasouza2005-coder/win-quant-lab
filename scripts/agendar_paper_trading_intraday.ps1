@@ -1,0 +1,44 @@
+# WIN Quant Lab -- registra a tarefa agendada do Paper Trading INTRADAY.
+# SEM dinheiro real, SEM corretora -- roda `python -m engine.paper_trading_engine`
+# (1 tick: busca dado intraday real, gerencia posicao/decide entrada) a
+# cada 5 minutos, seg-sex, das 10h00 as 17h00 (horario de pregao B3).
+#
+# IMPORTANTE: agendar esta tarefa NAO inicia a sessao de paper trading
+# por si so -- o motor so processa um tick de verdade depois que a
+# sessao for iniciada 1x pelo botao "Iniciar" na aba Paper Trading do
+# Streamlit (ou via `python -c "from engine.paper_trading_engine import iniciar_sessao; iniciar_sessao()"`).
+# Ate la, cada tick agendado roda e simplesmente retorna "sessao_parada"
+# sem custo nem efeito algum.
+#
+# Ver docs/auditoria_paper_trading_intraday_2026-11-30.md para kill
+# switch (nao ha um arquivo-flag dedicado aqui -- use "Encerrar sessao"
+# no Streamlit, ou `python -c "from engine.paper_trading_engine import encerrar_sessao; encerrar_sessao()"`
+# a qualquer momento).
+
+$action = New-ScheduledTaskAction `
+    -Execute "C:\Users\Dell\AppData\Local\Programs\Python\Python314\python.exe" `
+    -Argument "-m engine.paper_trading_engine" `
+    -WorkingDirectory "C:\Users\Dell\Projects\win-quant-lab"
+
+$trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 10:00
+$trigger.Repetition.Interval = (New-TimeSpan -Minutes 5)
+$trigger.Repetition.Duration = (New-TimeSpan -Hours 7)
+
+$settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 2) -MultipleInstances IgnoreNew
+
+Register-ScheduledTask `
+    -TaskName "WinQuantLab-PaperTradingIntraday" `
+    -Action $action `
+    -Trigger $trigger `
+    -Settings $settings `
+    -Description "WIN Quant Lab: tick de paper trading intraday a cada 5min, seg-sex 10h-17h, sem dinheiro real, sem corretora" `
+    -Force
+
+Write-Host ""
+Write-Host "Tarefa registrada. Proxima execucao:"
+Get-ScheduledTaskInfo -TaskName "WinQuantLab-PaperTradingIntraday" | Select-Object NextRunTime
+Write-Host ""
+Write-Host "LEMBRETE: clique em 'Iniciar' na aba Paper Trading do Streamlit (ou rode"
+Write-Host "python -c \"from engine.paper_trading_engine import iniciar_sessao; iniciar_sessao()\")"
+Write-Host "para a sessao comecar a processar de verdade -- sem isso, os ticks agendados"
+Write-Host "rodam sozinhos mas nao fazem nada (status 'sessao_parada')."
