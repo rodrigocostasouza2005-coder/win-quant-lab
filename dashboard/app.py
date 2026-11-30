@@ -192,8 +192,11 @@ with aba_paper_trading:
     from engine.paper_trading_engine import (
         MAX_BARRAS_HOLDING_INTRADAY,
         MULTIPLICADOR_ATR_STOP_INTRADAY,
+        STALENESS_ALERTA_MINUTOS,
         ler_estado,
         encerrar_sessao,
+        esta_kill_switch_ativo,
+        health_check,
         iniciar_sessao,
         ler_eventos,
         ler_trades,
@@ -202,6 +205,7 @@ with aba_paper_trading:
         tick,
     )
     from engine.intraday_data_source import INTERVAL_PADRAO, PERIODO_PADRAO
+    from agents.research_agent import diagnosticar_catalogo
 
     st.warning(
         "PAPER TRADING INTRADAY -- ainda simulacao, dinheiro ficticio. Fonte: yfinance "
@@ -228,6 +232,28 @@ with aba_paper_trading:
     with h4:
         if pt_estado.ultimo_erro:
             st.error(f"Erro: {pt_estado.ultimo_erro}")
+
+    with st.expander("Saúde do motor (health check)", expanded=False):
+        saude = health_check()
+        sh1, sh2, sh3, sh4 = st.columns(4)
+        with sh1:
+            st.metric("Kill switch", "ATIVO ⛔" if saude["kill_switch_ativo"] else "inativo")
+        with sh2:
+            atraso = saude["atraso_minutos_desde_ultimo_candle"]
+            st.metric(
+                "Atraso desde último candle",
+                f"{atraso:.1f} min" if atraso is not None else "n/d",
+                help=f"Limiar de alerta: {STALENESS_ALERTA_MINUTOS}min (calibrado pelo atraso estrutural "
+                "medido do yfinance, ~20min -- ver docs/auditoria_operacional_paper_trading_2026-11-30.md)",
+            )
+        with sh3:
+            if saude["atraso_alerta"]:
+                st.error("⚠️ Atraso acima do normal -- possível falha do agendador")
+            else:
+                st.success("Dentro do esperado")
+        with sh4:
+            st.metric("Eventos recentes analisados", saude["eventos_recentes_analisados"])
+        st.caption(f"Contagem por tipo de evento: {saude['contagem_eventos_por_tipo']}")
 
     st.subheader("Controles")
     ctrl1, ctrl2, ctrl3, ctrl4, ctrl5 = st.columns(5)
@@ -369,4 +395,33 @@ with aba_paper_trading:
         f"Position Manager intraday: stop ATR(14 barras x {INTERVAL_PADRAO}) x "
         f"{MULTIPLICADOR_ATR_STOP_INTRADAY} | saida por tempo maximo: {MAX_BARRAS_HOLDING_INTRADAY} barras. "
         "Ver docs/auditoria_paper_trading_intraday_2026-11-30.md para limitacoes conhecidas."
+    )
+
+    st.header("Estratégias: catálogo e lacunas (Research Agent)")
+    diagnostico = diagnosticar_catalogo()
+    dg1, dg2 = st.columns(2)
+    with dg1:
+        st.subheader("Por estado formal")
+        if diagnostico.contagem_por_estado_formal:
+            st.dataframe(
+                pd.DataFrame(
+                    [{"Estado": k, "N famílias": v} for k, v in diagnostico.contagem_por_estado_formal.items()]
+                ),
+                width="stretch",
+                hide_index=True,
+            )
+        else:
+            st.caption("Nenhuma família avaliada formalmente ainda.")
+        if diagnostico.familias_bloqueadas:
+            st.caption(f"Bloqueadas (falta de dado): {', '.join(diagnostico.familias_bloqueadas)}")
+    with dg2:
+        st.subheader("Lacunas identificadas")
+        for obs in diagnostico.observacoes:
+            if "LACUNA" in obs:
+                st.warning(obs)
+            else:
+                st.caption(obs)
+    st.caption(
+        "Research Agent so sugere/diagnostica -- nunca aprova, promove ou decide estado de "
+        "estrategia sozinho (ver agents/research_agent.py)."
     )
