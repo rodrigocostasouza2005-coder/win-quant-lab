@@ -251,3 +251,79 @@ class EstrategiaTrendFollowingMediasMoveis:
             f"{setup} (SMA{self.sma_curta} x SMA{self.sma_longa}) com SMA{self.sma_longa} "
             f"inclinada na mesma direcao nos ultimos {self.janela_inclinacao}d",
         )
+
+
+class EstrategiaVolatilityExpansion:
+    """Expansao apos contracao de volatilidade ("squeeze") -- quarta
+    familia (Fase 4c, sugerida pelo `agents/research_agent.py` apos
+    breakout/VALIDATION, mean reversion/REJECTED, trend following/RESEARCH).
+    Aposta em "momentum ignition": um dia de retorno MUITO maior que o
+    usual, acontecendo logo depois de um periodo de volatilidade
+    anormalmente BAIXA, tende a continuar na direcao do movimento (a
+    contracao "acumulou energia" que a expansao libera). Ver
+    `research/004-volatility-expansion-contraction/hypothesis.md`.
+
+    Difere do breakout (que usa nivel de PRECO, maxima/minima) e da
+    mean reversion (que usa DISTANCIA da media) -- aqui o sinal e sobre
+    o REGIME DE VOLATILIDADE em si: squeeze (percentil baixo de vol
+    recente) seguido de 1 dia de retorno anormalmente grande.
+    """
+
+    def __init__(
+        self,
+        janela_vol: int = 20,
+        janela_percentil: int = 100,
+        percentil_squeeze_maximo: float = 0.20,
+        multiplicador_expansao: float = 2.0,
+    ):
+        self.janela_vol = janela_vol
+        self.janela_percentil = janela_percentil
+        self.percentil_squeeze_maximo = percentil_squeeze_maximo
+        self.multiplicador_expansao = multiplicador_expansao
+
+    def detectar(self, df: pd.DataFrame) -> ResultadoDeteccao:
+        minimo_necessario = self.janela_percentil + self.janela_vol + 2
+        if len(df) < minimo_necessario:
+            return ResultadoDeteccao("nenhum", "nenhuma", False, "historico insuficiente para vol/percentil")
+
+        retornos = df["Close"].pct_change()
+        vol_rolling = retornos.rolling(self.janela_vol).std()
+
+        vol_ontem = vol_rolling.iloc[-2]
+        retorno_hoje = retornos.iloc[-1]
+
+        if pd.isna(vol_ontem) or vol_ontem == 0 or pd.isna(retorno_hoje):
+            return ResultadoDeteccao("nenhum", "nenhuma", False, "vol ou retorno indisponivel (NaN/zero)")
+
+        janela_historica_vol = vol_rolling.iloc[-(self.janela_percentil + 1) : -1].dropna()
+        if len(janela_historica_vol) < self.janela_percentil // 2:
+            return ResultadoDeteccao("nenhum", "nenhuma", False, "historico de vol insuficiente para percentil")
+
+        percentil_ontem = float((janela_historica_vol <= vol_ontem).mean())
+        squeeze_confirmado = percentil_ontem <= self.percentil_squeeze_maximo
+
+        if not squeeze_confirmado:
+            return ResultadoDeteccao(
+                "nenhum", "nenhuma", False,
+                f"sem squeeze -- vol de ontem no percentil {percentil_ontem:.0%} "
+                f"(precisa <= {self.percentil_squeeze_maximo:.0%})",
+            )
+
+        expansao = abs(retorno_hoje) >= self.multiplicador_expansao * vol_ontem
+        if not expansao:
+            return ResultadoDeteccao(
+                "nenhum", "nenhuma", False,
+                f"squeeze confirmado (percentil {percentil_ontem:.0%}) mas sem expansao hoje "
+                f"(retorno {retorno_hoje:+.2%} < {self.multiplicador_expansao}x vol de ontem)",
+            )
+
+        setup = "expansao_alta" if retorno_hoje > 0 else "expansao_baixa"
+        direcao = "compra" if setup == "expansao_alta" else "venda"
+        return ResultadoDeteccao(
+            setup,
+            direcao,
+            True,
+            f"{setup}: squeeze confirmado (vol de ontem no percentil {percentil_ontem:.0%} dos "
+            f"ultimos {self.janela_percentil}d) seguido de retorno de {retorno_hoje:+.2%} hoje "
+            f"(>= {self.multiplicador_expansao}x a vol contraida)",
+        )

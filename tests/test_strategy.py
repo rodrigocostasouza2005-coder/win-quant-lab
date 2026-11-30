@@ -13,6 +13,7 @@ from agents.strategy import (
     EstrategiaBreakoutFalseBreakout,
     EstrategiaMeanReversion,
     EstrategiaTrendFollowingMediasMoveis,
+    EstrategiaVolatilityExpansion,
 )
 from agents.win_agent import WinAgent
 
@@ -215,5 +216,70 @@ def test_win_agent_com_estrategia_trend_following_plugada():
     estrategia = EstrategiaTrendFollowingMediasMoveis(sma_curta=3, sma_longa=8, janela_inclinacao=1)
     sinal = WinAgent(estrategia=estrategia).read(df, _contexto_neutro())
     assert sinal.setup == "golden_cross"
+    assert sinal.direcao == "compra"
+    assert sinal.confianca > 0
+
+
+# --- EstrategiaVolatilityExpansion (nova, Fase 4c) ---
+
+
+def _serie_squeeze(seed=7, n_base=125, choque_pct=0.05):
+    rng = np.random.default_rng(seed)
+    retornos_base = rng.normal(0, 0.001, n_base)
+    precos = list(100 * np.cumprod(1 + retornos_base))
+    precos.append(precos[-1] * (1 + choque_pct))
+    return precos
+
+
+def test_volatility_expansion_detecta_expansao_de_alta_apos_squeeze():
+    df = _df_ohlcv(_serie_squeeze(choque_pct=0.05))
+    est = EstrategiaVolatilityExpansion(janela_vol=20, janela_percentil=100, percentil_squeeze_maximo=0.20, multiplicador_expansao=2.0)
+    deteccao = est.detectar(df)
+    assert deteccao.setup == "expansao_alta"
+    assert deteccao.direcao == "compra"
+    assert deteccao.confirmado is True
+
+
+def test_volatility_expansion_detecta_expansao_de_baixa_apos_squeeze():
+    df = _df_ohlcv(_serie_squeeze(choque_pct=-0.05))
+    est = EstrategiaVolatilityExpansion(janela_vol=20, janela_percentil=100, percentil_squeeze_maximo=0.20, multiplicador_expansao=2.0)
+    deteccao = est.detectar(df)
+    assert deteccao.setup == "expansao_baixa"
+    assert deteccao.direcao == "venda"
+    assert deteccao.confirmado is True
+
+
+def test_volatility_expansion_sem_squeeze_nao_detecta():
+    rng = np.random.default_rng(3)
+    retornos = rng.normal(0, 0.01, 126)
+    precos = list(100 * np.cumprod(1 + retornos))
+    df = _df_ohlcv(precos)
+    est = EstrategiaVolatilityExpansion(janela_vol=20, janela_percentil=100, percentil_squeeze_maximo=0.20, multiplicador_expansao=2.0)
+    deteccao = est.detectar(df)
+    assert deteccao.setup == "nenhum"
+    assert "sem squeeze" in deteccao.motivo
+
+
+def test_volatility_expansion_squeeze_sem_expansao_nao_detecta():
+    df = _df_ohlcv(_serie_squeeze(choque_pct=0.0004))  # continua quieto, sem choque real
+    est = EstrategiaVolatilityExpansion(janela_vol=20, janela_percentil=100, percentil_squeeze_maximo=0.20, multiplicador_expansao=2.0)
+    deteccao = est.detectar(df)
+    assert deteccao.setup == "nenhum"
+    assert "sem expansao" in deteccao.motivo
+
+
+def test_volatility_expansion_historico_insuficiente_retorna_nenhum():
+    df = _df_ohlcv([100.0] * 10)
+    est = EstrategiaVolatilityExpansion()
+    deteccao = est.detectar(df)
+    assert deteccao.setup == "nenhum"
+    assert "insuficiente" in deteccao.motivo
+
+
+def test_win_agent_com_estrategia_volatility_expansion_plugada():
+    df = _df_ohlcv(_serie_squeeze(choque_pct=0.05))
+    estrategia = EstrategiaVolatilityExpansion(janela_vol=20, janela_percentil=100, percentil_squeeze_maximo=0.20, multiplicador_expansao=2.0)
+    sinal = WinAgent(estrategia=estrategia).read(df, _contexto_neutro())
+    assert sinal.setup == "expansao_alta"
     assert sinal.direcao == "compra"
     assert sinal.confianca > 0
