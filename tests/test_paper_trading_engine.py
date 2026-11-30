@@ -511,3 +511,72 @@ def test_sem_gap_quando_candles_sao_sequenciais(tmp_path, monkeypatch):
 
     eventos = ptem.ler_eventos()
     assert not any(e["tipo"] == "gap_de_candles_detectado" for e in eventos)
+
+
+# --- Integridade do registro de trade (bug real encontrado no 1o trade real, 2026-11-30) ---
+
+
+def test_trade_fechado_grava_tamanho_fracao_capital(tmp_path, monkeypatch):
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    agora = _agora_mercado_aberto()
+    for _ in range(ptem.MAX_BARRAS_HOLDING_INTRADAY):
+        df = _concat_barra(df, close=110.0, high=110.3, low=109.8)
+        fonte.set_df(df)
+        agora += timedelta(minutes=5)
+        ptem.tick(agora=agora, intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    trade = ptem.ler_trades()[0]
+    assert "tamanho_fracao_capital" in trade
+    assert trade["tamanho_fracao_capital"] > 0
+
+
+def test_trade_fechado_grava_data_entrada_com_timestamp_completo(tmp_path, monkeypatch):
+    # Bug real: o registro de trade usava a DATA truncada
+    # (PosicaoAberta.data_entrada), nao o timestamp completo -- quebrava
+    # a quebra "por horario" do analytics (sempre "desconhecida").
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    agora = _agora_mercado_aberto()
+    for _ in range(ptem.MAX_BARRAS_HOLDING_INTRADAY):
+        df = _concat_barra(df, close=110.0, high=110.3, low=109.8)
+        fonte.set_df(df)
+        agora += timedelta(minutes=5)
+        ptem.tick(agora=agora, intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    trade = ptem.ler_trades()[0]
+    assert "T" in trade["data_entrada"]  # timestamp completo, nao so "AAAA-MM-DD"
+
+
+def test_trade_fechado_e_verificavel_pela_ferramenta_de_integridade(tmp_path, monkeypatch):
+    from engine.integrity_check import verificar_integridade_trades
+
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    agora = _agora_mercado_aberto()
+    for _ in range(ptem.MAX_BARRAS_HOLDING_INTRADAY):
+        df = _concat_barra(df, close=110.0, high=110.3, low=109.8)
+        fonte.set_df(df)
+        agora += timedelta(minutes=5)
+        ptem.tick(agora=agora, intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    relatorio = verificar_integridade_trades(ptem.ler_trades())
+    assert relatorio.n_trades_verificados == 1  # antes do fix, ficava 0 (pulado)
+    assert relatorio.integro is True
+
+
+def test_trade_fechado_e_classificavel_por_horario_no_analytics(tmp_path, monkeypatch):
+    from engine.paper_trading_analytics import resumo_por_horario
+
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    agora = _agora_mercado_aberto()
+    for _ in range(ptem.MAX_BARRAS_HOLDING_INTRADAY):
+        df = _concat_barra(df, close=110.0, high=110.3, low=109.8)
+        fonte.set_df(df)
+        agora += timedelta(minutes=5)
+        ptem.tick(agora=agora, intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    resultado = resumo_por_horario(ptem.ler_trades())
+    assert "desconhecida" not in resultado  # antes do fix, caia sempre aqui
+    # entrada real e no ultimo candle de _abrir_posicao_long (12h05 -- a
+    # fixture _barras_quietas comeca 10h00 com 25 barras de 5min = ate
+    # 12h00, + 1 barra de _concat_barra = 12h05), nao em _agora_mercado_aberto
+    # (que so controla o status do mercado, nao o timestamp do candle).
+    assert "12h" in resultado

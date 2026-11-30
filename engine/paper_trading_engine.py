@@ -429,11 +429,18 @@ def _fechar_posicao(estado: EstadoSessao, preco_saida: float, motivo: str) -> di
         "estrategia": pos_dict["estrategia"],
         "agente_origem": pos_dict["agente_origem"],
         "direcao": pos_dict["direcao"],
-        "data_entrada": pos_dict["data_entrada"],
+        # Timestamp COMPLETO (nao a data truncada de PosicaoAberta.data_entrada
+        # -- ver bug corrigido 2026-11-30: o registro de trade usava so a
+        # data, quebrando a quebra "por horario" do analytics e deixando a
+        # granularidade inconsistente com data_saida, que sempre foi um
+        # datetime completo). "data_entrada_ts" so existe no dict de
+        # POSICAO em memoria -- precisa ser copiado explicitamente aqui.
+        "data_entrada": pos_dict["data_entrada_ts"],
         "data_saida": datetime.now(timezone.utc).isoformat(),
         "preco_entrada": pos_dict["preco_entrada"],
         "preco_saida": preco_saida,
         "quantidade_simulada": pos_dict["quantidade_simulada"],
+        "tamanho_fracao_capital": pos_dict["tamanho_fracao_capital"],
         "resultado_capital": fechamento["resultado_capital"],
         "delta_pontos_liquido": fechamento["delta_pontos_liquido"],
         "custos": CUSTO_FIXO_PONTOS,
