@@ -160,3 +160,11 @@ def health_check() -> dict:
         "contagem_por_status": status_count,
         "ultima_entrada": entradas[-1] if entradas else None,
     }
+
+
+if __name__ == "__main__":
+    # Ponto de entrada para ativacao real via agendador do SO (Fase 7,
+    # secao 4 de docs/fase7_scheduler_2026-11-29.md). Roda 1 ciclo e
+    # imprime o resultado -- nao faz loop sozinho (quem repete e o
+    # agendador externo, 1x por dia de pregao).
+    print(rodar_ciclo())
