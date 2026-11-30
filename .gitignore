@@ -5,6 +5,7 @@ __pycache__/
 # Cache de dados e estado gerado -- regeneravel via engine/data_loader.py,
 # engine/backtest.py e engine/simulate.py. Nao versionar.
 data/raw/*.parquet
+data/raw/intraday/*.parquet
 data/processed/*.json
 data/processed/*.jsonl
 data/processed/*.flag

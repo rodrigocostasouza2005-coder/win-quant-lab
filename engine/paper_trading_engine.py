@@ -180,6 +180,13 @@ def _registrar_trade(trade: dict) -> None:
         f.write(json.dumps(trade, ensure_ascii=False, default=str) + "\n")
 
 
+def ler_estado() -> EstadoSessao:
+    """Alias publico de `_ler_estado` -- usado pelo dashboard
+    (`dashboard/app.py`) para ler o estado persistido sem depender de
+    um nome "privado"."""
+    return _ler_estado()
+
+
 def ler_eventos(limite: int | None = 200) -> list[dict]:
     if not EVENTS_LOG_PATH.exists():
         return []
