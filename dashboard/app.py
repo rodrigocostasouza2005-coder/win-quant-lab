@@ -84,7 +84,9 @@ def _gerar_dados_se_ausentes() -> None:
             st.caption(f"Nao foi possivel gerar backtest_summary.json automaticamente: {exc}")
 
 
-aba_sombra, aba_paper_trading = st.tabs(["Modo Sombra Diario + Backtest", "Paper Trading Intraday"])
+aba_sombra, aba_paper_trading, aba_live_desk = st.tabs(
+    ["Modo Sombra Diario + Backtest", "Paper Trading Intraday", "LIVE QUANT DESK"]
+)
 
 with aba_sombra:
     _gerar_dados_se_ausentes()
@@ -424,4 +426,30 @@ with aba_paper_trading:
     st.caption(
         "Research Agent so sugere/diagnostica -- nunca aprova, promove ou decide estado de "
         "estrategia sozinho (ver agents/research_agent.py)."
+    )
+
+
+with aba_live_desk:
+    from engine.paper_trading_engine import (
+        health_check as _lqd_health_check,
+        ler_estado as _lqd_ler_estado,
+        ler_eventos as _lqd_ler_eventos,
+        ler_trades as _lqd_ler_trades,
+    )
+    from engine.paper_trading_analytics import resumo_completo as _lqd_resumo_completo
+    from engine.research_memory import consultar_experimentos as _lqd_consultar_experimentos
+    from agents.research_agent import diagnosticar_catalogo as _lqd_diagnosticar_catalogo
+    from engine.integrity_check import verificar_integridade_trades as _lqd_verificar_integridade
+    from dashboard import live_quant_desk
+
+    live_quant_desk.render(
+        ler_estado=_lqd_ler_estado,
+        ler_eventos=_lqd_ler_eventos,
+        ler_trades=_lqd_ler_trades,
+        health_check=_lqd_health_check,
+        resumo_completo=_lqd_resumo_completo,
+        diagnosticar_catalogo=_lqd_diagnosticar_catalogo,
+        verificar_integridade_trades=_lqd_verificar_integridade,
+        consultar_experimentos=_lqd_consultar_experimentos,
+        carregar_backtest_summary=carregar_backtest_summary,
     )
