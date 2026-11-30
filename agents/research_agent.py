@@ -147,6 +147,30 @@ class SugestaoPesquisa:
     requer_aprovacao_humana: bool = True
 
 
+@dataclass
+class DiagnosticoCatalogo:
+    """Resumo de LACUNAS no catalogo + historico de experimentos (Fase 7
+    da missao autonoma 2026-11-30: "identificar lacunas nas estrategias
+    atuais... identificar regimes pouco estudados... priorizar
+    pesquisas com maior valor cientifico"). PURAMENTE DIAGNOSTICO -- nao
+    aprova, nao promove, nao decide estado de nada (mesmos limites de
+    `sugerir_proxima_pesquisa`)."""
+
+    contagem_por_estado_formal: dict[str, int] = field(default_factory=dict)
+    familias_sem_avaliacao_formal: list[str] = field(default_factory=list)
+    familias_nao_tentadas_acionaveis: list[str] = field(default_factory=list)
+    familias_bloqueadas: list[str] = field(default_factory=list)
+    taxa_degradacao_out_of_sample: float | None = None
+    """Fracao das familias com `out_of_sample.degradou` explicitamente
+    registrado que degradaram -- None se nenhuma familia tem esse campo
+    preenchido ainda (nao inventa uma taxa sobre amostra vazia)."""
+    nenhuma_familia_chegou_a_execucao_continua: bool = True
+    """True se nenhuma familia testada alcancou PAPER_TRADING/APPROVED
+    -- repetido explicitamente aqui (nao so inferido) porque e a lacuna
+    estrutural mais importante do laboratorio hoje."""
+    observacoes: list[str] = field(default_factory=list)
+
+
 def sugerir_proxima_pesquisa(catalogo: list[FamiliaCandidata] | None = None) -> SugestaoPesquisa:
     """Consulta a memoria real (`engine/research_memory.py`) e sugere a
     proxima familia do `catalogo` (default: `CATALOGO_FAMILIAS`) ainda
@@ -201,4 +225,90 @@ def sugerir_proxima_pesquisa(catalogo: list[FamiliaCandidata] | None = None) -> 
         familia_sugerida=escolhida.nome,
         justificativa=justificativa,
         familias_ja_tentadas=familias_tentadas,
+    )
+
+
+ESTADOS_EXECUCAO_CONTINUA = frozenset({"PAPER_TRADING", "APPROVED"})
+
+
+def diagnosticar_catalogo(catalogo: list[FamiliaCandidata] | None = None) -> DiagnosticoCatalogo:
+    """Produz um diagnostico de lacunas sobre o catalogo + memoria real
+    de experimentos -- NAO sugere 1 proxima familia (isso e
+    `sugerir_proxima_pesquisa`), da uma visao agregada de "onde o
+    laboratorio esta" para apoiar julgamento humano sobre prioridade.
+
+    Deduplica por familia (usa so o experimento de MAIOR id por
+    familia -- a avaliacao mais recente), porque algumas familias tem
+    mais de 1 registro historico (ex: breakout tem 3: migracao inicial,
+    Fase 2, avaliacao formal da Fase 3)."""
+    if catalogo is None:
+        catalogo = CATALOGO_FAMILIAS
+
+    experimentos = consultar_experimentos()
+    mais_recente_por_familia: dict[str, dict] = {}
+    for exp in experimentos:
+        familia = exp.get("familia")
+        if not familia:
+            continue
+        atual = mais_recente_por_familia.get(familia)
+        if atual is None or exp.get("id", 0) > atual.get("id", 0):
+            mais_recente_por_familia[familia] = exp
+
+    contagem: dict[str, int] = {}
+    sem_avaliacao_formal: list[str] = []
+    graus_oos: list[bool] = []
+    alguma_execucao_continua = False
+
+    for familia, exp in mais_recente_por_familia.items():
+        resumo = exp.get("resultado_resumo", {}) or {}
+        estado_formal = resumo.get("estado_formal")
+        if estado_formal is None:
+            sem_avaliacao_formal.append(familia)
+            estado_formal = "sem_avaliacao_formal"
+        contagem[estado_formal] = contagem.get(estado_formal, 0) + 1
+        if estado_formal in ESTADOS_EXECUCAO_CONTINUA:
+            alguma_execucao_continua = True
+
+        oos = (resumo.get("out_of_sample") or {}).get("degradou")
+        if oos is not None:
+            graus_oos.append(bool(oos))
+
+    familias_tentadas = set(mais_recente_por_familia.keys())
+    nao_tentadas_acionaveis = sorted(f.nome for f in catalogo if f.nome not in familias_tentadas and not f.bloqueada)
+    bloqueadas = sorted(f.nome for f in catalogo if f.bloqueada)
+
+    taxa_degradacao = (sum(graus_oos) / len(graus_oos)) if graus_oos else None
+
+    observacoes: list[str] = []
+    observacoes.append(
+        f"{len(mais_recente_por_familia)} familia(s) com avaliacao registrada, "
+        f"{len(nao_tentadas_acionaveis)} acionavel(is) ainda nao tentada(s), "
+        f"{len(bloqueadas)} bloqueada(s) por falta de dado."
+    )
+    if not alguma_execucao_continua and mais_recente_por_familia:
+        observacoes.append(
+            "LACUNA ESTRUTURAL: nenhuma familia testada chegou a PAPER_TRADING/APPROVED -- "
+            "o laboratorio tem familias VALIDATION/REJECTED/RESEARCH, mas nenhuma com evidencia "
+            "suficiente pra execucao continua formal ainda."
+        )
+    if taxa_degradacao is not None and taxa_degradacao >= 0.5:
+        observacoes.append(
+            f"{taxa_degradacao:.0%} das familias com out-of-sample avaliado degradaram fora da "
+            "amostra -- taxa alta, sugere que o catalogo atual favorece hipoteses sensiveis a regime "
+            "especifico mais do que padroes estaveis."
+        )
+    if not nao_tentadas_acionaveis:
+        observacoes.append(
+            "Catalogo de candidatas ACIONAVEIS esgotado -- novas hipoteses exigem decisao humana "
+            "(ampliar o catalogo) ou resolver o bloqueio de dado das candidatas bloqueadas."
+        )
+
+    return DiagnosticoCatalogo(
+        contagem_por_estado_formal=contagem,
+        familias_sem_avaliacao_formal=sorted(sem_avaliacao_formal),
+        familias_nao_tentadas_acionaveis=nao_tentadas_acionaveis,
+        familias_bloqueadas=bloqueadas,
+        taxa_degradacao_out_of_sample=taxa_degradacao,
+        nenhuma_familia_chegou_a_execucao_continua=not alguma_execucao_continua,
+        observacoes=observacoes,
     )

@@ -5,7 +5,7 @@ redirecionar a memoria de pesquisa pra `tmp_path` (mesmo padrao de
 from __future__ import annotations
 
 import engine.research_memory as rm
-from agents.research_agent import FamiliaCandidata, sugerir_proxima_pesquisa
+from agents.research_agent import FamiliaCandidata, diagnosticar_catalogo, sugerir_proxima_pesquisa
 
 
 def _isolar_memoria(tmp_path, monkeypatch):
@@ -110,3 +110,83 @@ def test_catalogo_real_apos_fase4c_sugere_momentum_absoluto_pulando_orb_bloquead
         )
     sugestao = sugerir_proxima_pesquisa()  # catalogo default (CATALOGO_FAMILIAS real)
     assert sugestao.familia_sugerida == "momentum_absoluto"
+
+
+# --- diagnosticar_catalogo (Fase 7, 2026-11-30) ---
+
+
+def test_diagnostico_vazio_sem_experimentos(tmp_path, monkeypatch):
+    _isolar_memoria(tmp_path, monkeypatch)
+    diag = diagnosticar_catalogo(catalogo=_catalogo_teste())
+    assert diag.contagem_por_estado_formal == {}
+    assert diag.nenhuma_familia_chegou_a_execucao_continua is True
+    assert diag.taxa_degradacao_out_of_sample is None
+
+
+def test_diagnostico_usa_experimento_mais_recente_por_familia(tmp_path, monkeypatch):
+    _isolar_memoria(tmp_path, monkeypatch)
+    rm.registrar_experimento(
+        hipotese="h", familia="familia_a", parametros={}, dataset_periodo="x", versao_codigo="v1",
+        resultado_resumo={"estado_formal": "RESEARCH"}, estado="x", motivo_decisao="x",
+    )
+    rm.registrar_experimento(
+        hipotese="h", familia="familia_a", parametros={}, dataset_periodo="x", versao_codigo="v2",
+        resultado_resumo={"estado_formal": "VALIDATION"}, estado="x", motivo_decisao="x",
+    )
+    diag = diagnosticar_catalogo(catalogo=_catalogo_teste())
+    assert diag.contagem_por_estado_formal == {"VALIDATION": 1}  # so a MAIS RECENTE conta
+
+
+def test_diagnostico_detecta_falta_de_execucao_continua(tmp_path, monkeypatch):
+    _isolar_memoria(tmp_path, monkeypatch)
+    rm.registrar_experimento(
+        hipotese="h", familia="familia_a", parametros={}, dataset_periodo="x", versao_codigo="v1",
+        resultado_resumo={"estado_formal": "VALIDATION"}, estado="x", motivo_decisao="x",
+    )
+    diag = diagnosticar_catalogo(catalogo=_catalogo_teste())
+    assert diag.nenhuma_familia_chegou_a_execucao_continua is True
+    assert any("LACUNA ESTRUTURAL" in obs for obs in diag.observacoes)
+
+
+def test_diagnostico_reconhece_execucao_continua_quando_existe(tmp_path, monkeypatch):
+    _isolar_memoria(tmp_path, monkeypatch)
+    rm.registrar_experimento(
+        hipotese="h", familia="familia_a", parametros={}, dataset_periodo="x", versao_codigo="v1",
+        resultado_resumo={"estado_formal": "PAPER_TRADING"}, estado="x", motivo_decisao="x",
+    )
+    diag = diagnosticar_catalogo(catalogo=_catalogo_teste())
+    assert diag.nenhuma_familia_chegou_a_execucao_continua is False
+    assert not any("LACUNA ESTRUTURAL" in obs for obs in diag.observacoes)
+
+
+def test_diagnostico_calcula_taxa_de_degradacao_oos(tmp_path, monkeypatch):
+    _isolar_memoria(tmp_path, monkeypatch)
+    rm.registrar_experimento(
+        hipotese="h", familia="familia_a", parametros={}, dataset_periodo="x", versao_codigo="v1",
+        resultado_resumo={"estado_formal": "REJECTED", "out_of_sample": {"degradou": True}}, estado="x", motivo_decisao="x",
+    )
+    rm.registrar_experimento(
+        hipotese="h", familia="familia_b", parametros={}, dataset_periodo="x", versao_codigo="v1",
+        resultado_resumo={"estado_formal": "VALIDATION", "out_of_sample": {"degradou": False}}, estado="x", motivo_decisao="x",
+    )
+    diag = diagnosticar_catalogo(catalogo=_catalogo_teste())
+    assert diag.taxa_degradacao_out_of_sample == 0.5
+
+
+def test_diagnostico_sem_campo_oos_nao_inventa_taxa(tmp_path, monkeypatch):
+    _isolar_memoria(tmp_path, monkeypatch)
+    rm.registrar_experimento(
+        hipotese="h", familia="familia_a", parametros={}, dataset_periodo="x", versao_codigo="v1",
+        resultado_resumo={"estado_formal": "RESEARCH"}, estado="x", motivo_decisao="x",
+    )
+    diag = diagnosticar_catalogo(catalogo=_catalogo_teste())
+    assert diag.taxa_degradacao_out_of_sample is None
+
+
+def test_diagnostico_catalogo_real_hoje():
+    # Reflete o estado real do projeto (memoria real, nao isolada) --
+    # confirma que nenhuma familia chegou a execucao continua ainda,
+    # consistente com o que todas as fases 3/4/4b/4c/4d documentaram.
+    diag = diagnosticar_catalogo()
+    assert diag.nenhuma_familia_chegou_a_execucao_continua is True
+    assert diag.contagem_por_estado_formal.get("VALIDATION", 0) >= 1
