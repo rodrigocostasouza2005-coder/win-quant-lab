@@ -355,3 +355,67 @@ class EstrategiaVolatilityExpansion:
             f"ultimos {self.janela_percentil}d) seguido de retorno de {retorno_hoje:+.2%} hoje "
             f"(>= {self.multiplicador_expansao}x a vol contraida)",
         )
+
+
+class EstrategiaMomentumAbsoluto:
+    """Momentum absoluto de serie temporal (fator classico, Jegadeesh/Titman)
+    -- quinta familia (Fase 4d, sugerida pelo `agents/research_agent.py`
+    apos expansao de volatilidade/REJECTED esgotar as candidatas de
+    prioridade mais alta). Ver
+    `research/005-momentum-absoluto/hypothesis.md`.
+
+    Difere do trend following (Fase 4b, cruzamento de SMA curta x longa,
+    reage a mudanca RECENTE de inclinacao) por usar 1 UNICO lookback bem
+    mais longo (padrao 252 barras, ~1 ano) de retorno acumulado, com um
+    LIMIAR de magnitude (nao so o sinal do retorno) -- aposta em
+    tendencia de prazo MUITO mais longo que qualquer outra familia
+    tentada ate aqui.
+
+    Decisao de design: o evento de entrada e a TRAVESSIA do limiar (o
+    retorno acumulado passa de dentro da faixa neutra para fora dela),
+    nao "todo dia em que o retorno acumulado esta acima do limiar" --
+    isso mantem o sinal um EVENTO discreto (1 entrada por travessia),
+    igual as outras 4 familias, em vez de um estado continuo que
+    reabriria posicao repetidamente enquanto o regime persistir (efeito
+    colateral do motor sempre poder reabrir no dia seguinte ao
+    fechamento por tempo maximo)."""
+
+    def __init__(self, janela: int = 252, limiar: float = 0.10):
+        self.janela = janela
+        self.limiar = limiar
+
+    def detectar(self, df: pd.DataFrame) -> ResultadoDeteccao:
+        minimo_necessario = self.janela + 2
+        if len(df) < minimo_necessario:
+            return ResultadoDeteccao("nenhum", "nenhuma", False, "historico insuficiente para o lookback de momentum")
+
+        close = df["Close"]
+        retorno_acumulado = close.pct_change(self.janela)
+
+        hoje = retorno_acumulado.iloc[-1]
+        ontem = retorno_acumulado.iloc[-2]
+
+        if pd.isna(hoje) or pd.isna(ontem):
+            return ResultadoDeteccao("nenhum", "nenhuma", False, "retorno acumulado indisponivel (NaN)")
+
+        cruzou_para_cima = ontem <= self.limiar and hoje > self.limiar
+        cruzou_para_baixo = ontem >= -self.limiar and hoje < -self.limiar
+
+        if cruzou_para_cima:
+            return ResultadoDeteccao(
+                "momentum_alto",
+                "compra",
+                True,
+                f"retorno acumulado de {self.janela}d cruzou para cima de {self.limiar:+.0%} (hoje {hoje:+.2%})",
+            )
+        if cruzou_para_baixo:
+            return ResultadoDeteccao(
+                "momentum_baixo",
+                "venda",
+                True,
+                f"retorno acumulado de {self.janela}d cruzou para baixo de {-self.limiar:+.0%} (hoje {hoje:+.2%})",
+            )
+        return ResultadoDeteccao(
+            "nenhum", "nenhuma", False,
+            f"retorno acumulado de {self.janela}d ({hoje:+.2%}) nao cruzou o limiar de {self.limiar:+.0%}",
+        )

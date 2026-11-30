@@ -265,6 +265,54 @@
       "estado": "REJECTED",
       "motivo_decisao": "Quarta familia de estrategia (expansao de volatilidade apos squeeze) avaliada via engine/strategy_state.py. REJECTED de forma inambigua: profit factor 0.818 (perde dinheiro em termos de fator de lucro) e expectancy negativa (-R$0.19/trade) na amostra completa de 52 trades, sem precisar de out-of-sample ou sensibilidade de parametro para confirmar -- e reprovacao decisiva (Gate 2), nao 'evidencia insuficiente' como o breakout. Win rate 38.46% (IC95% Wilson [26.47%, 52.04%]) tambem fraco. Parametros (janela_vol=20, janela_percentil=100, percentil_squeeze_maximo=0.20, multiplicador_expansao=2.0) foram escolhidos ANTES de rodar o backtest -- nao houve tentativa de ajustar parametro para melhorar o resultado apos ve-lo negativo (isso seria exatamente o tipo de otimizacao pos-hoc proibida pela integridade quantitativa do projeto). Com esta, 4 familias tentadas: breakout (VALIDATION), mean_reversion (REJECTED), trend_following (RESEARCH), volatility_expansion (REJECTED) -- 2 REJECTED, 1 VALIDATION nao promovida, 1 RESEARCH por amostra insuficiente. Nenhuma em PAPER_TRADING.",
       "data_registro": "2026-11-30T02:11:19.072757+00:00"
+    },
+    {
+      "id": 7,
+      "hipotese": "Momentum absoluto de serie temporal (fator classico Jegadeesh/Titman): travessia do retorno acumulado de 252 dias acima/abaixo de limiar de 10% -- quinta familia, sugerida pelo Strategy Research Agent apos expansao de volatilidade REJECTED esgotar as candidatas de prioridade mais alta.",
+      "familia": "momentum_absoluto",
+      "parametros": {
+        "janela": 252,
+        "limiar": 0.1,
+        "multiplicador_atr_stop": 2.0,
+        "max_barras_holding": 5,
+        "risco_por_operacao": 0.01
+      },
+      "dataset_periodo": "2018-10-03 a 2025-10-27 (periodo real coberto pelos 31 trades), diario, 6 ativos",
+      "versao_codigo": "pre-commit Fase 4d",
+      "resultado_resumo": {
+        "estado_formal": "VALIDATION",
+        "motivo_nao_promocao": "3 de 6 criterios de promocao falham: N<50 (31), profit factor sem margem (1.11<1.2), Monte Carlo p5 negativo, E sensibilidade de parametro NAO robusta (limiar=15% inverte pra PF=0.71/expectancy negativa).",
+        "n_trades": 31,
+        "win_rate": 0.5806,
+        "win_rate_ic95_wilson": [
+          0.4077,
+          0.7358
+        ],
+        "profit_factor": 1.1146,
+        "expectancy_capital": 0.1163,
+        "max_drawdown": -0.002048,
+        "sharpe_ratio_anualizado": 0.0436,
+        "sortino_ratio_anualizado": 0.0125,
+        "montecarlo_retorno_p5": -0.002,
+        "out_of_sample": {
+          "in_sample_n": 21,
+          "in_sample_pf": 0.8865,
+          "in_sample_expectancy": -0.152,
+          "out_sample_n": 10,
+          "out_sample_pf": 3.0231,
+          "out_sample_expectancy": 0.6798,
+          "degradou": false,
+          "achado_atipico": "in-sample isolado tem PF<1 (perdedor) mas out-of-sample tem PF=3.02 -- o OPOSTO do padrao classico de overfitting (que degrada no OOS). Nao e disqualificante pelo gate (overall agregado e positivo, OOS nao degradou), mas e um resultado atipico digno de registro -- pode refletir regime raro concentrado nos poucos trades do in-sample, amostra pequena demais pra distinguir de ruido."
+        },
+        "benchmark_buy_and_hold_bvsp_mesmo_periodo": 0.7649,
+        "retorno_estrategia_mesmo_periodo": 0.00036,
+        "exposicao_pct_dias": 0.102,
+        "sensibilidade_parametro": "NAO robusta: limiar=5% PF=1.003 (quase zero), limiar=10% (producao) PF=1.115, limiar=15% PF=0.714/expectancy NEGATIVA -- nao monotonica, inversao de sinal entre vizinhos. janela=210 PF=1.297 (melhor que producao) e janela=300 PF=1.106 (parecido) -- menos instavel que o limiar. Nenhum parametro de producao alterado com base nesses numeros.",
+        "parametro_robusto": false
+      },
+      "estado": "VALIDATION_nao_promovida",
+      "motivo_decisao": "Quinta familia avaliada formalmente via engine/strategy_state.py. Resultado: VALIDATION, mesmo status do breakout (nao REJECTED -- sem profit factor<=1 nem expectancy<=0 na amostra agregada, sem degradacao severa fora da amostra), mas tambem nao promovida: amostra pequena (31<50), profit factor sem margem suficiente (1.11, abaixo do limiar de 1.2), Monte Carlo com cauda negativa, e sensibilidade de parametro NAO robusta (variar o limiar de 10% pra 15% inverte o sinal do resultado de positivo pra claramente negativo). Achado atipico registrado sem suavizar: o periodo in-sample isolado foi perdedor (PF 0.89) enquanto o out-of-sample foi forte (PF 3.02) -- o oposto do padrao classico de overfitting, mas nao um sinal de robustez (amostra de 10 trades no out-of-sample e pequena demais pra confiar). Com esta, 5 familias tentadas: breakout (VALIDATION), mean_reversion (REJECTED), trend_following (RESEARCH), volatility_expansion (REJECTED), momentum_absoluto (VALIDATION). Nenhuma em PAPER_TRADING. Catalogo do Research Agent sem mais candidatas acionaveis (so ORB, bloqueado por falta de dado intraday real).",
+      "data_registro": "2026-11-30T13:37:43.916525+00:00"
     }
   ]
 }

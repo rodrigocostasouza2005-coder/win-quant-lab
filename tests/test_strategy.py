@@ -12,6 +12,7 @@ from agents.base import ContextRead
 from agents.strategy import (
     EstrategiaBreakoutFalseBreakout,
     EstrategiaMeanReversion,
+    EstrategiaMomentumAbsoluto,
     EstrategiaTrendFollowingMediasMoveis,
     EstrategiaVolatilityExpansion,
 )
@@ -310,3 +311,63 @@ def test_breakout_default_continua_exigindo_volume():
     deteccao = EstrategiaBreakoutFalseBreakout(n_lookback=20).detectar(df)
     assert deteccao.confirmado is False
     assert "sem confirmacao de volume" in deteccao.motivo
+
+
+# --- EstrategiaMomentumAbsoluto (nova, Fase 4d) ---
+
+
+def test_momentum_absoluto_detecta_cruzamento_de_alta():
+    precos = [100.0] * 253 + [116.0]
+    df = _df_ohlcv(precos)
+    est = EstrategiaMomentumAbsoluto(janela=252, limiar=0.10)
+    deteccao = est.detectar(df)
+    assert deteccao.setup == "momentum_alto"
+    assert deteccao.direcao == "compra"
+    assert deteccao.confirmado is True
+
+
+def test_momentum_absoluto_detecta_cruzamento_de_baixa():
+    precos = [100.0] * 253 + [84.0]
+    df = _df_ohlcv(precos)
+    est = EstrategiaMomentumAbsoluto(janela=252, limiar=0.10)
+    deteccao = est.detectar(df)
+    assert deteccao.setup == "momentum_baixo"
+    assert deteccao.direcao == "venda"
+    assert deteccao.confirmado is True
+
+
+def test_momentum_absoluto_sem_cruzamento_em_serie_flat():
+    precos = [100.0] * 254
+    df = _df_ohlcv(precos)
+    est = EstrategiaMomentumAbsoluto(janela=252, limiar=0.10)
+    deteccao = est.detectar(df)
+    assert deteccao.setup == "nenhum"
+
+
+def test_momentum_absoluto_nao_dispara_repetidamente_apos_a_travessia():
+    # Depois do dia de cruzamento, se o retorno acumulado continuar
+    # ACIMA do limiar (sem nova travessia), nao deve gerar novo evento --
+    # garante que o sinal e discreto (1 evento por travessia), nao um
+    # estado continuo.
+    precos = [100.0] * 253 + [116.0, 117.0]
+    df = _df_ohlcv(precos)
+    est = EstrategiaMomentumAbsoluto(janela=252, limiar=0.10)
+    deteccao = est.detectar(df)
+    assert deteccao.setup == "nenhum"
+
+
+def test_momentum_absoluto_historico_insuficiente_retorna_nenhum():
+    df = _df_ohlcv([100.0] * 10)
+    deteccao = EstrategiaMomentumAbsoluto(janela=252).detectar(df)
+    assert deteccao.setup == "nenhum"
+    assert "insuficiente" in deteccao.motivo
+
+
+def test_win_agent_com_estrategia_momentum_absoluto_plugada():
+    precos = [100.0] * 253 + [116.0]
+    df = _df_ohlcv(precos)
+    estrategia = EstrategiaMomentumAbsoluto(janela=252, limiar=0.10)
+    sinal = WinAgent(estrategia=estrategia).read(df, _contexto_neutro())
+    assert sinal.setup == "momentum_alto"
+    assert sinal.direcao == "compra"
+    assert sinal.confianca > 0

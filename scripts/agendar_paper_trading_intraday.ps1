@@ -21,8 +21,13 @@ $action = New-ScheduledTaskAction `
     -WorkingDirectory "C:\Users\Dell\Projects\win-quant-lab"
 
 $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 10:00
-$trigger.Repetition.Interval = (New-TimeSpan -Minutes 5)
-$trigger.Repetition.Duration = (New-TimeSpan -Hours 7)
+# New-ScheduledTaskTrigger so aceita -RepetitionInterval/-RepetitionDuration
+# junto com -Once -- por isso criamos um trigger "Once" temporario SO para
+# extrair o objeto CIM de Repeticao ja formado, e copiamos para o trigger
+# Weekly real (atribuir campo a campo, ex: $trigger.Repetition.Interval=...,
+# falha com "propriedade nao encontrada" nesta versao do modulo).
+$repeticao = (New-ScheduledTaskTrigger -Once -At 10:00 -RepetitionInterval (New-TimeSpan -Minutes 5) -RepetitionDuration (New-TimeSpan -Hours 7)).Repetition
+$trigger.Repetition = $repeticao
 
 $settings = New-ScheduledTaskSettingsSet -StartWhenAvailable -ExecutionTimeLimit (New-TimeSpan -Minutes 2) -MultipleInstances IgnoreNew
 
@@ -38,7 +43,7 @@ Write-Host ""
 Write-Host "Tarefa registrada. Proxima execucao:"
 Get-ScheduledTaskInfo -TaskName "WinQuantLab-PaperTradingIntraday" | Select-Object NextRunTime
 Write-Host ""
-Write-Host "LEMBRETE: clique em 'Iniciar' na aba Paper Trading do Streamlit (ou rode"
-Write-Host "python -c \"from engine.paper_trading_engine import iniciar_sessao; iniciar_sessao()\")"
-Write-Host "para a sessao comecar a processar de verdade -- sem isso, os ticks agendados"
+Write-Host "LEMBRETE: a sessao de paper trading precisa estar iniciada (botao 'Iniciar' no"
+Write-Host "Streamlit, ou iniciar_sessao() via Python) para os ticks agendados processarem"
+Write-Host "de verdade -- sem isso, cada tick agendado roda e nao faz nada."
 Write-Host "rodam sozinhos mas nao fazem nada (status 'sessao_parada')."
