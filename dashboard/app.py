@@ -327,6 +327,44 @@ with aba_paper_trading:
         ]
         st.dataframe(df_trades[colunas_exibir].iloc[::-1], width="stretch", hide_index=True)
 
+    st.header("Resultado por categoria")
+    from engine.paper_trading_analytics import resumo_completo
+
+    analytics = resumo_completo(trades=ler_trades())
+    if "mensagem" in analytics:
+        st.info(analytics["mensagem"])
+    else:
+        def _tabela_de_grupos(titulo: str, grupos: dict) -> None:
+            st.subheader(titulo)
+            if not grupos:
+                st.caption("Sem dados suficientes pra essa quebra.")
+                return
+            linhas = []
+            for nome, m in grupos.items():
+                linhas.append(
+                    {
+                        "Grupo": nome + (" ⚠️ amostra pequena" if m["amostra_insuficiente"] else ""),
+                        "N trades": m["n_trades"],
+                        "Win rate": f"{m['win_rate']:.1%}",
+                        "Profit factor": f"{m['profit_factor']:.2f}",
+                        "Expectancy": f"R$ {m['expectancy']:+.2f}",
+                        "Resultado total": f"R$ {m['resultado_total']:+.2f}",
+                    }
+                )
+            st.dataframe(pd.DataFrame(linhas), width="stretch", hide_index=True)
+
+        ac1, ac2 = st.columns(2)
+        with ac1:
+            _tabela_de_grupos("Por estratégia", analytics["por_estrategia"])
+            _tabela_de_grupos("LONG vs. SHORT", analytics["por_direcao"])
+        with ac2:
+            _tabela_de_grupos("Por agente", analytics["por_agente"])
+            _tabela_de_grupos("Por horário de entrada", analytics["por_horario"])
+        st.caption(
+            "Sharpe NUNCA aparece nessas quebras (decisao deliberada -- exige serie diaria de "
+            "equity, nao faz sentido sobre uma amostra de trades; ver engine/paper_trading_analytics.py)."
+        )
+
     st.caption(
         f"Position Manager intraday: stop ATR(14 barras x {INTERVAL_PADRAO}) x "
         f"{MULTIPLICADOR_ATR_STOP_INTRADAY} | saida por tempo maximo: {MAX_BARRAS_HOLDING_INTRADAY} barras. "
