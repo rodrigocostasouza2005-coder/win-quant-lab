@@ -96,6 +96,57 @@
       "estado": "producao_nao_formalizada",
       "motivo_decisao": "Position Manager substitui holding fixo de 1 barra/nao-deterministico (bugs identificados no roadmap). Resultado melhora nominalmente vs. experimento 1 (120 trades, win rate 55%, PF 1.10, Sharpe 0.089), mas amostra encolheu para 83 trades (posicoes ocupam mais dias por sinal) - leitura NAO e prova de edge, e um antes/depois honesto. IC95 do win rate ainda nao calculado formalmente (isso e trabalho da Fase 3 do roadmap - sistema de estados + criterios de promocao). Equity curve foi corrigida durante a auditoria desta fase para marcar a mercado posicoes abertas (bug encontrado: equity ficava flat durante holding, escondendo risco/distorcendo Sharpe e max drawdown) - numeros aqui registrados ja sao pos-correcao.",
       "data_registro": "2026-11-29T20:13:36.236211+00:00"
+    },
+    {
+      "id": 3,
+      "hipotese": "Aplicacao formal do sistema de estados (Fase 3 do roadmap) ao setup breakout/false breakout + Position Manager (Fase 2) ja em producao: avaliar objetivamente se ha evidencia estatistica suficiente para promover de VALIDATION para PAPER_TRADING.",
+      "familia": "breakout_false_breakout",
+      "parametros": {
+        "n_lookback_breakout": 20,
+        "filtro_volume_multiplicador": 1.2,
+        "multiplicador_atr_stop": 2.0,
+        "max_barras_holding": 5,
+        "risco_por_operacao": 0.01
+      },
+      "dataset_periodo": "2018-01-04 a 2026-11-03 (periodo real coberto pelos 83 trades), diario, 6 ativos",
+      "versao_codigo": "pos-75aba52, pre-commit da Fase 3",
+      "resultado_resumo": {
+        "estado_formal": "VALIDATION",
+        "promovido_paper_trading": false,
+        "motivo_nao_promocao": "Monte Carlo bootstrap retorno p5 negativo (-0.10%) -- demais 5 criterios de promocao passam",
+        "n_trades": 83,
+        "win_rate": 0.5783,
+        "win_rate_ic95_wilson": [
+          0.4709,
+          0.6788
+        ],
+        "profit_factor": 1.527,
+        "expectancy_capital": 0.461,
+        "max_drawdown": -0.0023,
+        "sharpe_ratio_anualizado": 0.366,
+        "sortino_ratio_anualizado": 0.164,
+        "montecarlo_retorno_p5": -0.001,
+        "montecarlo_retorno_p50": 0.0038,
+        "montecarlo_retorno_p95": 0.0089,
+        "risco_de_ruina_bootstrap": "P(drawdown<=-1%)=0 ate P(drawdown<=-5%)=0 -- reflexo do risco fixo de 1%/trade, NAO prova de robustez da estrategia",
+        "out_of_sample": {
+          "in_sample_n": 58,
+          "in_sample_periodo": "2018-01-04 a 2024-08-05",
+          "in_sample_win_rate": 0.569,
+          "in_sample_pf": 1.267,
+          "out_sample_n": 25,
+          "out_sample_periodo": "2024-08-09 a 2026-10-26",
+          "out_sample_win_rate": 0.6,
+          "out_sample_pf": 2.488,
+          "degradou": false
+        },
+        "benchmark_buy_and_hold_bvsp_mesmo_periodo": 1.1047,
+        "retorno_estrategia_mesmo_periodo": 0.0038,
+        "sensibilidade_parametro": "smooth, nao-caotica: Sharpe variou 0.247-0.402 e PF 1.35-1.62 ao variar N(15/20/25), ATR(1.5/2.0/2.5x) e holding(3/5/10) isoladamente"
+      },
+      "estado": "VALIDATION_nao_promovida",
+      "motivo_decisao": "Sistema formal de estados (engine/strategy_state.py) aplicado retroativamente. Estrategia passa Gate1 (BACKTEST, N>=30, look-ahead auditado ausente) e Gate2 (sem reprovacao decisiva: PF>1, expectancy>0, sem degradacao OOS). Dos 6 criterios de promocao a PAPER_TRADING, 5 passam (N>=50, PF>1.2 com margem, max_drawdown dentro do limite, out-of-sample nao degradou -- na verdade melhorou, parametro robusto na sensibilidade) mas 1 FALHA: Monte Carlo bootstrap (5000 cenarios) mostra retorno p5 negativo (-0.10%), ou seja, ha uma cauda de cenarios plausiveis (sob re-amostragem da ordem dos mesmos 83 trades) onde o resultado final e negativo. Isto, combinado com o IC95% Wilson do win rate incluir 50% e o Sortino (0.164) ser bem mais fraco que o Sharpe (0.366) -- penalizando mais o downside -- significa que a evidencia estatistica ainda NAO e suficiente para confiar em execucao continua, mesmo que o resultado nominal pareca positivo. Nao e REJECTED (sem reprovacao decisiva) nem PAPER_TRADING (criterio de promocao nao cumprido 100%). Comparacao com benchmark (buy-and-hold ^BVSP no mesmo periodo: +110,47% vs. retorno da estrategia +0,38%) e extremamente desfavoravel em termos nominais, mas NAO e comparavel 1:1: a estrategia aloca so 1% do capital por trade e fica exposta ~22% dos dias de pregao no periodo, enquanto o benchmark fica 100% exposto 100% do tempo -- a comparacao serve para contextualizar magnitude, nao para concluir que a estrategia e inferior ao benchmark em base ajustada ao risco.",
+      "data_registro": "2026-11-30T01:20:21.023758+00:00"
     }
   ]
 }

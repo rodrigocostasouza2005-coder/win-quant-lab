@@ -71,7 +71,14 @@ def run_backtest(
     dados: dict[str, pd.DataFrame] | None = None,
     capital_inicial: float = CAPITAL_INICIAL_PADRAO,
     n_lookback_win: int = 20,
+    multiplicador_atr_stop: float | None = None,
 ) -> ResultadoBacktest:
+    """`multiplicador_atr_stop`:so para analise de sensibilidade de
+    parametro (Fase 3, `docs/fase3_sistema_estados_2026-11-29.md`) -- `None`
+    (padrao) preserva o comportamento de producao exato, usando o
+    `MULTIPLICADOR_ATR_STOP` default de `engine.position_manager.abrir_posicao`.
+    Nunca usado para "otimizar" o parametro de producao, so para medir
+    robustez (o valor de producao continua sendo o default do modulo)."""
     if dados is None:
         dados = load_all()
 
@@ -195,11 +202,15 @@ def run_backtest(
             sinal_direcao = 1 if decisao.acao == "comprar" else -1
             historico_ate_entrada = df_win.loc[:data_atual]
 
+            kwargs_abertura = {}
+            if multiplicador_atr_stop is not None:
+                kwargs_abertura["multiplicador_atr"] = multiplicador_atr_stop
             posicao = abrir_posicao(
                 data_entrada=data_atual,
                 preco_entrada=preco_entrada,
                 direcao=sinal_direcao,
                 df_atv_historico_ate_entrada=historico_ate_entrada,
+                **kwargs_abertura,
             )
             trade_em_andamento = {
                 "data_entrada": data_atual.date().isoformat(),

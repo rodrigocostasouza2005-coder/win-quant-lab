@@ -86,6 +86,40 @@ def sharpe_ratio(
     return float((media / desvio) * np.sqrt(DIAS_UTEIS_ANO))
 
 
+def sortino_ratio(
+    trades: pd.DataFrame,
+    capital_inicial: float,
+    equity_curve: pd.Series | None = None,
+) -> float | None:
+    """Sortino ratio anualizado -- mesma metodologia/serie do `sharpe_ratio`
+    (retornos DIARIOS da equity simulada, nao por-trade), mas o denominador
+    usa so o DESVIO-PADRAO DOS RETORNOS NEGATIVOS (downside deviation) em
+    vez do desvio padrao de toda a serie -- penaliza so a volatilidade que
+    importa pra quem esta perdendo dinheiro, nao a volatilidade de dias
+    positivos (Fase 3, `docs/fase3_sistema_estados_2026-11-29.md`).
+
+    Mesmas condicoes de indisponibilidade do Sharpe: sem `equity_curve`
+    diaria suficiente, retorna `None` (nunca inventa anualizacao
+    alternativa). Se nao houver NENHUM retorno diario negativo na serie,
+    a downside deviation e 0 -- retorna `None` tambem (divisao por zero
+    nao e "Sortino infinito util", e um sinal de amostra insuficiente)."""
+    if trades.empty:
+        return 0.0
+    if equity_curve is None or len(equity_curve) < 2:
+        return None
+    retornos_diarios = equity_curve.sort_index().pct_change().dropna()
+    if retornos_diarios.empty:
+        return None
+    retornos_negativos = retornos_diarios[retornos_diarios < 0]
+    if retornos_negativos.empty:
+        return None
+    downside_deviation = float(np.sqrt((retornos_negativos**2).mean()))
+    if downside_deviation == 0 or np.isnan(downside_deviation):
+        return None
+    media = retornos_diarios.mean()
+    return float((media / downside_deviation) * np.sqrt(DIAS_UTEIS_ANO))
+
+
 def maior_sequencia_perdas(trades: pd.DataFrame) -> int:
     if trades.empty:
         return 0
