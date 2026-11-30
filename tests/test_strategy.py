@@ -9,7 +9,11 @@ import numpy as np
 import pandas as pd
 
 from agents.base import ContextRead
-from agents.strategy import EstrategiaBreakoutFalseBreakout, EstrategiaMeanReversion
+from agents.strategy import (
+    EstrategiaBreakoutFalseBreakout,
+    EstrategiaMeanReversion,
+    EstrategiaTrendFollowingMediasMoveis,
+)
 from agents.win_agent import WinAgent
 
 
@@ -143,5 +147,73 @@ def test_win_agent_com_estrategia_mean_reversion_plugada():
     estrategia = EstrategiaMeanReversion(janela=20, z_limiar=2.0)
     sinal = WinAgent(estrategia=estrategia).read(df, _contexto_neutro())
     assert sinal.setup == "reversao_alta"
+    assert sinal.direcao == "compra"
+    assert sinal.confianca > 0
+
+
+# --- EstrategiaTrendFollowingMediasMoveis (nova, Fase 4b/5-prep) ---
+
+_CLOSES_GOLDEN_CROSS = [101, 100, 99, 98, 97, 96, 95, 94, 93, 95, 98, 102]
+_CLOSES_DEATH_CROSS = [200 - c for c in _CLOSES_GOLDEN_CROSS]
+
+
+def test_trend_following_detecta_golden_cross_confirmado():
+    df = _df_ohlcv(_CLOSES_GOLDEN_CROSS)
+    est = EstrategiaTrendFollowingMediasMoveis(sma_curta=3, sma_longa=8, janela_inclinacao=1)
+    deteccao = est.detectar(df)
+    assert deteccao.setup == "golden_cross"
+    assert deteccao.direcao == "compra"
+    assert deteccao.confirmado is True
+
+
+def test_trend_following_detecta_death_cross_confirmado():
+    df = _df_ohlcv(_CLOSES_DEATH_CROSS)
+    est = EstrategiaTrendFollowingMediasMoveis(sma_curta=3, sma_longa=8, janela_inclinacao=1)
+    deteccao = est.detectar(df)
+    assert deteccao.setup == "death_cross"
+    assert deteccao.direcao == "venda"
+    assert deteccao.confirmado is True
+
+
+def test_trend_following_sem_cruzamento_em_serie_flat():
+    closes = [100.0] * 12  # constante -- SMA curta e longa sempre iguais, nunca cruzam
+    df = _df_ohlcv(closes)
+    est = EstrategiaTrendFollowingMediasMoveis(sma_curta=3, sma_longa=8, janela_inclinacao=1)
+    deteccao = est.detectar(df)
+    assert deteccao.setup == "nenhum"
+    assert deteccao.direcao == "nenhuma"
+
+
+def test_trend_following_cruzamento_sem_inclinacao_confirmada_e_descartado():
+    # janela_inclinacao maior (3) sobre a mesma serie de golden cross --
+    # a SMA longa ainda nao tinha virado claramente nos 3 dias anteriores.
+    df = _df_ohlcv(_CLOSES_GOLDEN_CROSS)
+    est = EstrategiaTrendFollowingMediasMoveis(sma_curta=3, sma_longa=8, janela_inclinacao=3)
+    deteccao = est.detectar(df)
+    assert deteccao.setup == "golden_cross"
+    assert deteccao.confirmado is False
+    assert deteccao.direcao == "nenhuma"
+
+
+def test_trend_following_historico_insuficiente_retorna_nenhum():
+    df = _df_ohlcv([100.0] * 5)
+    est = EstrategiaTrendFollowingMediasMoveis(sma_curta=3, sma_longa=8, janela_inclinacao=1)
+    deteccao = est.detectar(df)
+    assert deteccao.setup == "nenhum"
+    assert "insuficiente" in deteccao.motivo
+
+
+def test_trend_following_sma_curta_deve_ser_menor_que_sma_longa():
+    import pytest
+
+    with pytest.raises(ValueError):
+        EstrategiaTrendFollowingMediasMoveis(sma_curta=50, sma_longa=10)
+
+
+def test_win_agent_com_estrategia_trend_following_plugada():
+    df = _df_ohlcv(_CLOSES_GOLDEN_CROSS)
+    estrategia = EstrategiaTrendFollowingMediasMoveis(sma_curta=3, sma_longa=8, janela_inclinacao=1)
+    sinal = WinAgent(estrategia=estrategia).read(df, _contexto_neutro())
+    assert sinal.setup == "golden_cross"
     assert sinal.direcao == "compra"
     assert sinal.confianca > 0

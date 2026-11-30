@@ -180,3 +180,74 @@ class EstrategiaMeanReversion:
             f"{setup} (z={z:.2f}) com volume nao elevado (< {self.filtro_volume_multiplicador_maximo}x media) -- "
             "confirma hipotese de reversao",
         )
+
+
+class EstrategiaTrendFollowingMediasMoveis:
+    """Cruzamento de medias moveis (SMA curta x SMA longa, "golden/death
+    cross" classico) -- terceira familia (Fase 4b/5-prep), sugerida pelo
+    `agents/research_agent.py` apos breakout (continuacao de curto prazo)
+    e mean reversion (reversao, REJECTED). Aposta em TENDENCIA DE MEDIO
+    PRAZO, nao em 1 evento de rompimento/desvio isolado. Ver
+    `research/003-trend-following-medias-moveis/hypothesis.md`.
+
+    Evento de entrada (discreto, nao um estado continuo): SMA curta cruza
+    ACIMA da SMA longa hoje (e estava abaixo ontem) = "golden cross" ->
+    compra; cruza ABAIXO = "death cross" -> venda. Confirmacao: a SMA
+    longa precisa estar com INCLINACAO na mesma direcao do cruzamento
+    (ela mesma subindo nos ultimos `janela_inclinacao` dias para golden
+    cross, caindo para death cross) -- filtra cruzamentos que acontecem
+    num contexto de media longa ainda lateral/sem tendencia clara."""
+
+    def __init__(self, sma_curta: int = 10, sma_longa: int = 50, janela_inclinacao: int = 10):
+        if sma_curta >= sma_longa:
+            raise ValueError("sma_curta deve ser menor que sma_longa")
+        self.sma_curta = sma_curta
+        self.sma_longa = sma_longa
+        self.janela_inclinacao = janela_inclinacao
+
+    def detectar(self, df: pd.DataFrame) -> ResultadoDeteccao:
+        minimo_necessario = self.sma_longa + self.janela_inclinacao + 1
+        if len(df) < minimo_necessario:
+            return ResultadoDeteccao("nenhum", "nenhuma", False, "historico insuficiente para as medias moveis")
+
+        close = df["Close"]
+        sma_c = close.rolling(self.sma_curta).mean()
+        sma_l = close.rolling(self.sma_longa).mean()
+
+        sma_c_hoje, sma_c_ontem = sma_c.iloc[-1], sma_c.iloc[-2]
+        sma_l_hoje, sma_l_ontem = sma_l.iloc[-1], sma_l.iloc[-2]
+        sma_l_passado = sma_l.iloc[-1 - self.janela_inclinacao]
+
+        if any(pd.isna(v) for v in (sma_c_hoje, sma_c_ontem, sma_l_hoje, sma_l_ontem, sma_l_passado)):
+            return ResultadoDeteccao("nenhum", "nenhuma", False, "media movel ainda nao disponivel (NaN)")
+
+        cruzou_para_cima = sma_c_ontem <= sma_l_ontem and sma_c_hoje > sma_l_hoje
+        cruzou_para_baixo = sma_c_ontem >= sma_l_ontem and sma_c_hoje < sma_l_hoje
+
+        if cruzou_para_cima:
+            setup = "golden_cross"
+        elif cruzou_para_baixo:
+            setup = "death_cross"
+        else:
+            return ResultadoDeteccao("nenhum", "nenhuma", False, "sem cruzamento de medias moveis hoje")
+
+        inclinacao_longa_positiva = sma_l_hoje > sma_l_passado
+        direcao = "compra" if setup == "golden_cross" else "venda"
+        confirma_inclinacao = inclinacao_longa_positiva if setup == "golden_cross" else not inclinacao_longa_positiva
+
+        if not confirma_inclinacao:
+            return ResultadoDeteccao(
+                setup,
+                "nenhuma",
+                False,
+                f"{setup} detectado mas SMA{self.sma_longa} sem inclinacao na mesma direcao "
+                f"(ultimos {self.janela_inclinacao}d) -- possivel tendencia fraca/lateral, sinal descartado",
+            )
+
+        return ResultadoDeteccao(
+            setup,
+            direcao,
+            True,
+            f"{setup} (SMA{self.sma_curta} x SMA{self.sma_longa}) com SMA{self.sma_longa} "
+            f"inclinada na mesma direcao nos ultimos {self.janela_inclinacao}d",
+        )

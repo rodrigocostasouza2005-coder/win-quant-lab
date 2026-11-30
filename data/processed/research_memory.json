@@ -196,6 +196,36 @@
       "estado": "REJECTED",
       "motivo_decisao": "Segunda familia de estrategia (reversao a media) avaliada formalmente via engine/strategy_state.py. REJECTED por degradacao severa fora da amostra (gate decisivo, nao ambiguo) -- a estrategia era lucrativa no periodo in-sample (2017-2024) e PERDEDORA no periodo out-of-sample (2024-2026), o oposto do que aconteceu com o breakout (que nao degradou). Analise de sensibilidade de parametro reforca a conclusao: variar z_limiar de 1.5 a 2.5 produz resultados CAOTICOS (de expectancy negativa a aparentemente excelente com amostra demasiado pequena pra confiar), nao a variacao suave observada no breakout (Fase 3). O parametro de producao (z=2.0, janela=20) NAO foi alterado para z=2.5 apesar do resultado nominal melhor -- isso seria exatamente o tipo de otimizacao de parametro pos-hoc que a integridade quantitativa do projeto proibe explicitamente. Conclusao: nao ha evidencia de edge real nesta formulacao da hipotese de reversao a media -- fica registrado como REJECTED, nao re-tentado sem uma reformulacao de hipotese genuinamente nova (ex: outro filtro de confirmacao, outra definicao de \"extremo\").",
       "data_registro": "2026-11-30T01:33:02.465525+00:00"
+    },
+    {
+      "id": 5,
+      "hipotese": "Trend following via cruzamento de medias moveis (golden/death cross SMA10xSMA50), confirmado por inclinacao da SMA longa -- terceira familia (sugerida pelo Strategy Research Agent apos mean reversion REJECTED).",
+      "familia": "trend_following_medias_moveis",
+      "parametros": {
+        "sma_curta": 10,
+        "sma_longa": 50,
+        "janela_inclinacao": 10,
+        "multiplicador_atr_stop": 2.0,
+        "max_barras_holding": 5,
+        "risco_por_operacao": 0.01
+      },
+      "dataset_periodo": "2018-04-27 a 2026-09-09 (periodo real coberto pelos 15 trades), diario, 6 ativos",
+      "versao_codigo": "pre-commit Fase 4b",
+      "resultado_resumo": {
+        "estado_formal": "RESEARCH",
+        "motivo": "N=15 trades < minimo de 30 (N_MINIMO_BACKTEST) definido na Fase 3 -- cruzamentos de SMA10/50 sao eventos raros (~1.7/ano) no periodo de ~8.4 anos disponivel. Numeros nominais (win_rate=60%, PF=2.45, Sharpe=0.60) NAO sao avaliaveis com confianca estatistica nessa amostra -- nao promovidos a nenhuma leitura alem de RESEARCH.",
+        "n_trades": 15,
+        "win_rate": 0.6,
+        "profit_factor": 2.454,
+        "expectancy_capital": 1.2563,
+        "max_drawdown": -0.000468,
+        "sharpe_ratio_anualizado": 0.598,
+        "sortino_ratio_anualizado": 0.125,
+        "montecarlo_retorno_p5": -0.0001
+      },
+      "estado": "RESEARCH_amostra_insuficiente",
+      "motivo_decisao": "Parametros SMA10/50 (golden/death cross classico) escolhidos ANTES de rodar o backtest, nao ajustados depois para produzir mais trades -- o resultado de so 15 trades em ~8.4 anos e um achado honesto sobre a FREQUENCIA de sinal desta formulacao especifica, nao um problema a ser contornado tentando outros periodos de SMA ate achar um que gere mais sinais (isso seria o tipo de ajuste pos-hoc que a integridade quantitativa do projeto proibe). Classificado como RESEARCH pelo sistema de estados da Fase 3 (gate de N minimo, nao chega a ser avaliado por out-of-sample/Monte Carlo/sensibilidade). Nao e REJECTED (nao ha evidencia de que nao funcione, so nao ha amostra suficiente pra saber). Terceira tentativa de familia de estrategia desde a Fase 4 -- com esta, o projeto tem 3 familias tentadas: breakout (VALIDATION, nao promovida), mean_reversion (REJECTED), trend_following (RESEARCH, amostra insuficiente) -- NENHUMA alcancou PAPER_TRADING ainda. Isso bloqueia a premissa da Fase 5 do roadmap (\"2+ estrategias em estados diferentes, uma possivelmente em PAPER_TRADING\") -- documentado explicitamente para o Rodrigo em docs/fase4b_trend_following_2026-11-29.md.",
+      "data_registro": "2026-11-30T01:41:49.263210+00:00"
     }
   ]
 }
