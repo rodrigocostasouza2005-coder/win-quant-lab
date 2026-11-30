@@ -18,6 +18,14 @@ data/processed/*.flag
 !data/processed/paper_trading_state.json
 !data/processed/paper_trading_trades.jsonl
 !data/processed/paper_trading_events.jsonl
+# Mesma excecao para o Modo Sombra diario (2026-11-30): sem isto o
+# Streamlit Cloud auto-gera sim_state.json UMA VEZ no primeiro boot
+# (fallback em dashboard/app.py) e fica congelado pra sempre, porque o
+# scheduler diario local nunca sincroniza de volta. Ver
+# scripts/ciclo_modo_sombra_e_sincronizar.ps1.
+!data/processed/sim_state.json
+!data/processed/backtest_summary.json
+!data/processed/scheduler_log.jsonl
 
 # Ambiente virtual, se o usuario criar um
 .venv/
@@ -25,3 +33,6 @@ venv/
 
 # Log operacional local da sincronizacao git do Paper Trading (scripts/tick_e_sincronizar.ps1)
 logs/
+
+# Claude Code - permissoes locais (pessoais, nao versionar)
+.claude/settings.local.json
