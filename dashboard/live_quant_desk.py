@@ -42,53 +42,109 @@ import streamlit as st
 
 CSS_TERMINAL = """
 <style>
-.lqd-wrap { font-family: 'Cascadia Code', 'SF Mono', 'Consolas', monospace; }
+.lqd-wrap {
+    --bg: #0a0e15; --panel: #10151e; --panel-2: #141b26;
+    --border: #212a38; --border-soft: #1a212c;
+    --text: #c9d3e0; --text-dim: #71809c; --text-dimmer: #4b5668;
+    --accent: #45d8c8; --accent-soft: rgba(69, 216, 200, 0.10);
+    --good: #3ecf7e; --bad: #ff5d6c; --warn: #f5a742; --info: #529dea; --risk: #ff8a4c;
+    --font-ui: -apple-system, 'Segoe UI', 'Inter', system-ui, sans-serif;
+    --font-mono: 'Cascadia Code', 'JetBrains Mono', 'SF Mono', Consolas, monospace;
+    font-family: var(--font-ui); color: var(--text);
+}
 .lqd-wrap * { box-sizing: border-box; }
 .lqd-panel {
-    background: #0d1117; border: 1px solid #262c36; border-radius: 3px;
-    padding: 10px 12px; margin-bottom: 8px;
+    position: relative; background: var(--panel); border: 1px solid var(--border);
+    border-radius: 4px; padding: 12px 14px 10px; margin-bottom: 10px; overflow: hidden;
+}
+.lqd-panel::before {
+    content: ""; position: absolute; top: 0; left: 0; right: 0; height: 2px;
+    background: linear-gradient(90deg, var(--accent) 0%, transparent 65%); opacity: 0.55;
 }
 .lqd-panel-title {
-    font-size: 10px; letter-spacing: 0.08em; text-transform: uppercase;
-    color: #6e7681; border-bottom: 1px solid #21262d; padding-bottom: 6px; margin-bottom: 8px;
+    font-size: 10.5px; letter-spacing: 0.1em; text-transform: uppercase; font-weight: 600;
+    color: var(--text-dim); border-bottom: 1px solid var(--border-soft);
+    padding-bottom: 7px; margin-bottom: 9px; display: flex; align-items: center; gap: 6px;
 }
 .lqd-row { display: flex; gap: 8px; flex-wrap: wrap; }
-.lqd-stat { flex: 1; min-width: 110px; }
-.lqd-stat .v { font-size: 18px; font-weight: 600; font-family: monospace; }
-.lqd-stat .l { font-size: 9px; color: #6e7681; text-transform: uppercase; letter-spacing: 0.05em; }
-.lqd-good { color: #3fb950; }
-.lqd-bad { color: #f85149; }
-.lqd-info { color: #58a6ff; }
-.lqd-warn { color: #d29922; }
-.lqd-dim { color: #8b949e; }
+.lqd-statgrid { display: flex; flex-wrap: wrap; align-items: stretch; }
+.lqd-stat {
+    flex: 1; min-width: 118px; padding: 2px 14px; border-left: 1px solid var(--border-soft);
+}
+.lqd-stat:first-child { border-left: none; padding-left: 0; }
+.lqd-stat .v { font-size: 17px; font-weight: 600; font-family: var(--font-mono); font-variant-numeric: tabular-nums; line-height: 1.3; }
+.lqd-stat .l { font-size: 9px; color: var(--text-dimmer); text-transform: uppercase; letter-spacing: 0.07em; margin-top: 1px; }
+.lqd-good { color: var(--good); }
+.lqd-bad { color: var(--bad); }
+.lqd-info { color: var(--info); }
+.lqd-warn { color: var(--warn); }
+.lqd-dim { color: var(--text-dim); }
 .lqd-pill {
-    display: inline-block; font-size: 9px; padding: 1px 6px; border-radius: 2px;
-    text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600;
+    display: inline-flex; align-items: center; gap: 4px; font-size: 9.5px; padding: 2px 8px;
+    border-radius: 10px; text-transform: uppercase; letter-spacing: 0.05em; font-weight: 700;
+    border: 1px solid currentColor; background: currentColor; background: color-mix(in srgb, currentColor 12%, transparent);
 }
-.lqd-pill-running { background: #0d3a1a; color: #3fb950; }
-.lqd-pill-paused { background: #3d2e0a; color: #d29922; }
-.lqd-pill-stopped { background: #21262d; color: #8b949e; }
-.lqd-pill-error { background: #3d1115; color: #f85149; }
-.lqd-mono { font-family: monospace; font-variant-numeric: tabular-nums; }
-.lqd-flow { display: flex; align-items: center; gap: 4px; overflow-x: auto; padding: 6px 0; }
+.lqd-pill-running { color: var(--good); }
+.lqd-pill-paused { color: var(--warn); }
+.lqd-pill-stopped { color: var(--text-dim); }
+.lqd-pill-error { color: var(--bad); }
+.lqd-pill-neutral { color: var(--text-dim); }
+.lqd-dot { display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: currentColor; flex: none; }
+.lqd-dot-live { animation: lqd-pulse 1.8s ease-in-out infinite; }
+@keyframes lqd-pulse { 0%, 100% { opacity: 1; } 50% { opacity: 0.35; } }
+@media (prefers-reduced-motion: reduce) { .lqd-dot-live { animation: none; } }
+.lqd-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
+.lqd-brand { font-family: var(--font-ui); font-weight: 700; letter-spacing: 0.06em; color: var(--text); }
+.lqd-brand-accent { color: var(--accent); font-weight: 700; }
+.lqd-flow { display: flex; align-items: center; gap: 2px; overflow-x: auto; padding: 8px 2px 4px; }
 .lqd-node {
-    flex: none; min-width: 100px; text-align: center; padding: 8px 6px;
-    border-radius: 3px; border: 1px solid #30363d; font-size: 10px;
+    flex: none; min-width: 108px; text-align: left; padding: 7px 9px;
+    border-radius: 4px; border: 1px solid var(--border); border-left: 2px solid var(--border);
+    background: var(--panel-2); font-size: 10px; position: relative;
 }
-.lqd-node .name { font-weight: 600; text-transform: uppercase; letter-spacing: 0.03em; font-size: 9px; }
-.lqd-node .state { margin-top: 3px; font-size: 9px; }
-.lqd-arrow { color: #30363d; font-size: 14px; flex: none; }
-.lqd-node-idle { background: #0d1117; color: #6e7681; }
-.lqd-node-signal { background: #1c2a12; color: #d29922; border-color: #d29922; }
-.lqd-node-approved { background: #0d3a1a; color: #3fb950; border-color: #3fb950; }
-.lqd-node-rejected { background: #3d1115; color: #f85149; border-color: #f85149; }
-.lqd-node-active { background: #0a2540; color: #58a6ff; border-color: #58a6ff; }
-.lqd-node-error { background: #3d1115; color: #f85149; border-color: #f85149; }
-.lqd-feed-line { font-size: 11px; padding: 1px 0; border-bottom: 1px solid #161b22; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.lqd-feed-time { color: #6e7681; }
-.lqd-feed-comp { color: #58a6ff; }
-.lqd-badge-live { background: #0d3a1a; color: #3fb950; padding: 1px 6px; border-radius: 2px; font-size: 9px; }
-.lqd-badge-hist { background: #30363d; color: #8b949e; padding: 1px 6px; border-radius: 2px; font-size: 9px; }
+.lqd-node .name {
+    font-family: var(--font-ui); font-weight: 600; text-transform: uppercase;
+    letter-spacing: 0.04em; font-size: 9px; color: var(--text-dim);
+}
+.lqd-node .state {
+    margin-top: 4px; font-size: 10px; font-family: var(--font-mono); font-weight: 600;
+    display: flex; align-items: center; gap: 4px;
+}
+.lqd-arrow { color: var(--text-dimmer); font-size: 13px; flex: none; padding: 0 3px; }
+.lqd-node-idle { border-left-color: var(--text-dimmer); }
+.lqd-node-idle .state { color: var(--text-dimmer); }
+.lqd-node-signal { border-left-color: var(--warn); background: color-mix(in srgb, var(--warn) 7%, var(--panel-2)); }
+.lqd-node-signal .state { color: var(--warn); }
+.lqd-node-approved { border-left-color: var(--good); background: color-mix(in srgb, var(--good) 7%, var(--panel-2)); }
+.lqd-node-approved .state { color: var(--good); }
+.lqd-node-rejected { border-left-color: var(--bad); background: color-mix(in srgb, var(--bad) 7%, var(--panel-2)); }
+.lqd-node-rejected .state { color: var(--bad); }
+.lqd-node-active { border-left-color: var(--accent); background: color-mix(in srgb, var(--accent) 9%, var(--panel-2)); }
+.lqd-node-active .state { color: var(--accent); }
+.lqd-node-error { border-left-color: var(--bad); background: color-mix(in srgb, var(--bad) 12%, var(--panel-2)); }
+.lqd-node-error .state { color: var(--bad); }
+.lqd-feed-box { max-height: 270px; overflow-y: auto; }
+.lqd-feed-box::-webkit-scrollbar { width: 6px; }
+.lqd-feed-box::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+.lqd-feed-line {
+    font-size: 11px; padding: 3px 8px; margin-bottom: 1px; border-left: 2px solid var(--border-soft);
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-family: var(--font-mono);
+}
+.lqd-feed-line:nth-child(odd) { background: rgba(255,255,255,0.015); }
+.lqd-feed-cat-market { border-left-color: var(--info); }
+.lqd-feed-cat-agents { border-left-color: var(--accent); }
+.lqd-feed-cat-signals { border-left-color: var(--warn); }
+.lqd-feed-cat-trades { border-left-color: var(--good); }
+.lqd-feed-cat-risk { border-left-color: var(--risk); }
+.lqd-feed-cat-errors { border-left-color: var(--bad); }
+.lqd-feed-time { color: var(--text-dimmer); }
+.lqd-feed-comp { color: var(--info); font-weight: 600; }
+.lqd-badge-live, .lqd-badge-hist {
+    display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 9px;
+    font-size: 9px; font-weight: 700; letter-spacing: 0.05em; border: 1px solid currentColor;
+}
+.lqd-badge-live { color: var(--good); background: var(--accent-soft); }
+.lqd-badge-hist { color: var(--text-dim); background: rgba(255,255,255,0.03); }
 </style>
 """
 
@@ -216,22 +272,27 @@ def render(
     classe_atraso = "lqd-warn" if saude.get("atraso_alerta") else "lqd-dim"
     classe_equity = _cor_valor(estado.capital_atual - estado.capital_inicial)
 
+    dot_classe = " lqd-dot-live" if pill_classe == "running" else ""
     st.markdown(
         f"""
 <div class="lqd-panel">
-  <div class="lqd-row" style="align-items:center;">
-    <div style="flex:2; min-width:260px;">
-      <span style="font-weight:700; letter-spacing:0.05em;">WIN QUANT LAB</span>
+  <div style="display:flex; align-items:baseline; justify-content:space-between; flex-wrap:wrap; gap:8px; margin-bottom:10px;">
+    <div>
+      <span class="lqd-brand">WIN QUANT LAB</span>
       <span class="lqd-dim"> / </span>
-      <span class="lqd-info" style="font-weight:700;">LIVE QUANT DESK</span>
-      <span class="lqd-pill lqd-pill-{pill_classe}" style="margin-left:10px;">{status_exib}</span>
-      <span class="lqd-pill" style="background:#21262d;color:#8b949e;margin-left:4px;">PAPER TRADING</span>
+      <span class="lqd-brand-accent">LIVE QUANT DESK</span>
     </div>
+    <div>
+      <span class="lqd-pill lqd-pill-{pill_classe}"><span class="lqd-dot{dot_classe}"></span>{status_exib}</span>
+      <span class="lqd-pill lqd-pill-neutral" style="margin-left:5px;">PAPER TRADING</span>
+    </div>
+  </div>
+  <div class="lqd-statgrid">
     <div class="lqd-stat"><div class="v lqd-mono">{texto_mercado}</div><div class="l">Mercado</div></div>
     <div class="lqd-stat"><div class="v lqd-mono">{texto_idade_candle}</div><div class="l">Idade do candle</div></div>
     <div class="lqd-stat"><div class="v lqd-mono {classe_atraso}">{texto_atraso}</div><div class="l">Atraso vs agora</div></div>
-    <div class="lqd-stat"><div class="v lqd-mono">yfinance 5m</div><div class="l">Fonte (proxy ^BVSP)</div></div>
-    <div class="lqd-stat"><div class="v lqd-mono {classe_equity}">R$ {estado.capital_atual:,.2f}</div><div class="l">Equity (ficticio)</div></div>
+    <div class="lqd-stat"><div class="v lqd-mono lqd-dim" style="font-size:13px;">yfinance 5m</div><div class="l">Fonte (proxy ^BVSP)</div></div>
+    <div class="lqd-stat"><div class="v lqd-mono {classe_equity}">R$ {estado.capital_atual:,.2f}</div><div class="l">Equity (fictício)</div></div>
   </div>
 </div>
 """,
@@ -320,9 +381,15 @@ def render(
     html_flow = '<div class="lqd-flow">'
     for i, nome in enumerate(ordem):
         n = nodes[nome]
-        html_flow += f'<div class="lqd-node lqd-node-{n["estado"]}"><div class="name">{_NODE_LABELS[nome].replace(chr(10), "<br>")}</div><div class="state">{n["estado"].upper()}</div></div>'
+        dot_estado = " lqd-dot-live" if n["estado"] in ("signal", "active") else ""
+        html_flow += (
+            f'<div class="lqd-node lqd-node-{n["estado"]}">'
+            f'<div class="name">{_NODE_LABELS[nome].replace(chr(10), " ")}</div>'
+            f'<div class="state"><span class="lqd-dot{dot_estado}"></span>{n["estado"].upper()}</div>'
+            f'</div>'
+        )
         if i < len(ordem) - 1:
-            html_flow += '<div class="lqd-arrow">→</div>'
+            html_flow += '<div class="lqd-arrow">&rsaquo;</div>'
     html_flow += "</div>"
     st.markdown(html_flow, unsafe_allow_html=True)
 
@@ -373,15 +440,17 @@ Responsabilidade: {_NODE_RESPONSABILIDADE[no_selecionado]}
         "Errors": {"erro_dados", "erro_encerramento", "lock_obsoleto_sobrescrito", "ciclo_pulado_lock"},
     }
     eventos_filtrados = eventos if filtro == "Todos" else [e for e in eventos if e.get("tipo") in categorias.get(filtro, set())]
+    tipo_para_categoria = {tipo: cat.lower() for cat, tipos in categorias.items() for tipo in tipos}
     if not eventos_filtrados:
         st.caption("Sem eventos para este filtro.")
     else:
         linhas_feed = "".join(
-            f'<div class="lqd-feed-line"><span class="lqd-feed-time">{ev.get("timestamp", "")[11:19]}</span> '
+            f'<div class="lqd-feed-line lqd-feed-cat-{tipo_para_categoria.get(ev.get("tipo", ""), "")}">'
+            f'<span class="lqd-feed-time">{ev.get("timestamp", "")[11:19]}</span> '
             f'<span class="lqd-feed-comp">{ev.get("tipo", "?").upper()}</span> | {ev.get("detalhe", "")}</div>'
             for ev in reversed(eventos_filtrados[-40:])
         )
-        st.markdown(f'<div style="max-height:260px; overflow-y:auto;">{linhas_feed}</div>', unsafe_allow_html=True)
+        st.markdown(f'<div class="lqd-feed-box">{linhas_feed}</div>', unsafe_allow_html=True)
     st.markdown("</div>", unsafe_allow_html=True)
 
     # ---------- STRATEGY PERFORMANCE ----------
