@@ -11,7 +11,17 @@ data/processed/*.jsonl
 data/processed/*.flag
 # Memoria de pesquisa NAO e regeneravel -- excecao explicita.
 !data/processed/research_memory.json
+# Estado do Paper Trading intraday -- excecao explicita (2026-11-30):
+# sincronizado via git para o deploy do Streamlit Cloud (container
+# separado da maquina local) poder refletir a sessao real. Ver
+# scripts/tick_e_sincronizar.ps1.
+!data/processed/paper_trading_state.json
+!data/processed/paper_trading_trades.jsonl
+!data/processed/paper_trading_events.jsonl
 
 # Ambiente virtual, se o usuario criar um
 .venv/
 venv/
+
+# Log operacional local da sincronizacao git do Paper Trading (scripts/tick_e_sincronizar.ps1)
+logs/

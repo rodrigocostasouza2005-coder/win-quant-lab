@@ -1,7 +1,9 @@
 # WIN Quant Lab -- registra a tarefa agendada do Paper Trading INTRADAY.
-# SEM dinheiro real, SEM corretora -- roda `python -m engine.paper_trading_engine`
-# (1 tick: busca dado intraday real, gerencia posicao/decide entrada) a
-# cada 5 minutos, seg-sex, das 10h00 as 17h00 (horario de pregao B3).
+# SEM dinheiro real, SEM corretora -- roda 1 tick (busca dado intraday
+# real, gerencia posicao/decide entrada) a cada 5 minutos, seg-sex, das
+# 10h00 as 17h00 (horario de pregao B3), e em seguida sincroniza o
+# estado via git (commit+push) para o deploy do Streamlit Cloud poder
+# refletir a sessao real -- ver scripts/tick_e_sincronizar.ps1.
 #
 # IMPORTANTE: agendar esta tarefa NAO inicia a sessao de paper trading
 # por si so -- o motor so processa um tick de verdade depois que a
@@ -16,8 +18,8 @@
 # a qualquer momento).
 
 $action = New-ScheduledTaskAction `
-    -Execute "C:\Users\Dell\AppData\Local\Programs\Python\Python314\python.exe" `
-    -Argument "-m engine.paper_trading_engine" `
+    -Execute "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" `
+    -Argument "-NoProfile -ExecutionPolicy Bypass -File `"C:\Users\Dell\Projects\win-quant-lab\scripts\tick_e_sincronizar.ps1`"" `
     -WorkingDirectory "C:\Users\Dell\Projects\win-quant-lab"
 
 $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 10:00
