@@ -1,0 +1,383 @@
+"""Testes de `engine/paper_trading_engine.py` -- isola TODOS os
+caminhos de persistencia via monkeypatch (mesmo padrao de
+`tests/test_research_memory.py`/`tests/test_scheduler.py`), nunca toca
+em arquivos reais. Fonte intraday e loader diario SEMPRE injetados --
+nenhum teste chama rede/yfinance de verdade."""
+
+from __future__ import annotations
+
+from datetime import datetime, timedelta, timezone
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import engine.paper_trading_engine as ptem
+from engine.market_calendar import FUSO_B3
+
+
+def _isolar(tmp_path, monkeypatch):
+    monkeypatch.setattr(ptem, "_PROCESSED_DIR", tmp_path)
+    monkeypatch.setattr(ptem, "STATE_PATH", tmp_path / "state.json")
+    monkeypatch.setattr(ptem, "TRADES_LOG_PATH", tmp_path / "trades.jsonl")
+    monkeypatch.setattr(ptem, "EVENTS_LOG_PATH", tmp_path / "events.jsonl")
+    monkeypatch.setattr(ptem, "LOCK_PATH", tmp_path / "lock.flag")
+
+
+class FonteIntradayFake:
+    """Fonte intraday controlavel pelo teste -- `set_df` troca o
+    DataFrame retornado pela PROXIMA chamada de `load_intraday`,
+    simulando "chegou um candle novo" entre ticks."""
+
+    def __init__(self, df: pd.DataFrame):
+        self._df = df
+
+    def set_df(self, df: pd.DataFrame) -> None:
+        self._df = df
+
+    def load_intraday(self, nome, ticker, interval=None, periodo=None) -> pd.DataFrame:
+        return self._df
+
+
+def _barras_quietas(n: int, preco_base: float = 100.0, inicio: str = "2026-11-30 10:00") -> pd.DataFrame:
+    """N barras de 5min, OHLC estavel em `preco_base`, Volume=0 (realidade
+    empirica do proxy ^BVSP intraday -- ver auditoria)."""
+    datas = pd.date_range(inicio, periods=n, freq="5min", tz=FUSO_B3)
+    precos = np.full(n, preco_base)
+    return pd.DataFrame(
+        {"Open": precos, "High": precos + 0.5, "Low": precos - 0.5, "Close": precos, "Volume": [0.0] * n},
+        index=datas,
+    )
+
+
+def _concat_barra(df: pd.DataFrame, close: float, high: float | None = None, low: float | None = None) -> pd.DataFrame:
+    """Adiciona 1 barra nova ao final de `df`, 5 minutos depois da ultima."""
+    nova_data = df.index[-1] + pd.Timedelta(minutes=5)
+    high = high if high is not None else close + 0.5
+    low = low if low is not None else close - 0.5
+    nova_linha = pd.DataFrame(
+        {"Open": [close], "High": [high], "Low": [low], "Close": [close], "Volume": [0.0]},
+        index=[nova_data],
+    )
+    return pd.concat([df, nova_linha])
+
+
+def _daily_loader_fake():
+    """5 mercados globais DIARIOS com historico suficiente (MarketAgent
+    exige >= SMA_LENTA+1=51 barras) -- serie estavel, sem tendencia
+    forte, pra manter o contexto NEUTRO e nao interferir no teste do
+    sinal WIN."""
+    def _df(seed):
+        rng = np.random.default_rng(seed)
+        n = 260
+        retornos = rng.normal(0, 0.001, n)
+        precos = 100 * np.cumprod(1 + retornos)
+        datas = pd.date_range("2025-01-01", periods=n, freq="B")
+        return pd.DataFrame(
+            {"Open": precos, "High": precos * 1.001, "Low": precos * 0.999, "Close": precos, "Volume": [1_000_000.0] * n},
+            index=datas,
+        )
+
+    return {
+        "sp500": _df(1), "nasdaq": _df(2), "bitcoin": _df(3), "ouro": _df(4), "petroleo": _df(5),
+    }
+
+
+def _agora_mercado_aberto() -> datetime:
+    return datetime(2026, 11, 30, 10, 30, tzinfo=FUSO_B3)  # segunda, dentro do horario
+
+
+def _iniciar(tmp_path, monkeypatch):
+    _isolar(tmp_path, monkeypatch)
+    ptem.iniciar_sessao()
+
+
+# --- Sessao / controle basico ---
+
+
+def test_tick_sem_sessao_ativa_nao_faz_nada(tmp_path, monkeypatch):
+    _isolar(tmp_path, monkeypatch)
+    resultado = ptem.tick(agora=_agora_mercado_aberto(), intraday_source=FonteIntradayFake(_barras_quietas(25)), pular_lock=True)
+    assert resultado["status"] == "sessao_parada"
+
+
+def test_iniciar_sessao_cria_sessao_id_novo(tmp_path, monkeypatch):
+    _isolar(tmp_path, monkeypatch)
+    estado = ptem.iniciar_sessao()
+    assert estado.sessao_ativa is True
+    assert estado.sessao_id is not None
+
+
+def test_tick_fora_do_horario_de_pregao_nao_processa_pipeline(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    agora_fechado = datetime(2026, 11, 30, 20, 0, tzinfo=FUSO_B3)
+    resultado = ptem.tick(agora=agora_fechado, intraday_source=FonteIntradayFake(_barras_quietas(25)), pular_lock=True)
+    assert resultado["status"] == "mercado_fechado"
+
+
+def test_tick_com_falha_na_fonte_de_dados_nao_quebra_e_marca_erro(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+
+    class FonteQuebrada:
+        def load_intraday(self, *a, **k):
+            raise RuntimeError("falha simulada de rede")
+
+    resultado = ptem.tick(agora=_agora_mercado_aberto(), intraday_source=FonteQuebrada(), pular_lock=True)
+    assert resultado["status"] == "erro_dados"
+    estado = ptem._ler_estado()
+    assert estado.status_exibicao() == "ERROR"
+
+
+def test_candle_duplicado_nao_reprocessa_pipeline(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    df = _barras_quietas(25)
+    fonte = FonteIntradayFake(df)
+
+    r1 = ptem.tick(agora=_agora_mercado_aberto(), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+    assert r1["candle_novo"] is True
+
+    r2 = ptem.tick(agora=_agora_mercado_aberto(), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+    assert r2["candle_novo"] is False
+
+
+# --- Abertura de posicao: LONG e SHORT ---
+
+
+def test_abre_posicao_long_em_rompimento_de_alta(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    df = _barras_quietas(25)
+    df = _concat_barra(df, close=110.0, high=110.5, low=109.5)  # rompe a maxima das 20 anteriores (~100.5)
+    fonte = FonteIntradayFake(df)
+
+    resultado = ptem.tick(agora=_agora_mercado_aberto(), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+    assert resultado["posicao_aberta"] is True
+
+    estado = ptem._ler_estado()
+    assert estado.posicao_aberta["direcao"] == "compra"
+    assert estado.posicao_aberta["preco_entrada"] == 110.0
+
+
+def test_abre_posicao_short_em_rompimento_de_baixa(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    df = _barras_quietas(25)
+    df = _concat_barra(df, close=90.0, high=90.5, low=89.5)  # rompe a minima das 20 anteriores (~99.5)
+    fonte = FonteIntradayFake(df)
+
+    resultado = ptem.tick(agora=_agora_mercado_aberto(), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+    assert resultado["posicao_aberta"] is True
+
+    estado = ptem._ler_estado()
+    assert estado.posicao_aberta["direcao"] == "venda"
+
+
+def test_sinal_gerado_documenta_volume_desativado(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    df = _barras_quietas(25)
+    df = _concat_barra(df, close=110.0, high=110.5, low=109.5)
+    fonte = FonteIntradayFake(df)
+
+    ptem.tick(agora=_agora_mercado_aberto(), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+    eventos = ptem.ler_eventos()
+    analise = [e for e in eventos if e["tipo"] == "analise_agente_win"]
+    assert len(analise) == 1
+    assert "DESATIVADO" in analise[0]["detalhe"]
+
+
+# --- Gestao de posicao aberta: stop, tempo maximo, P&L ---
+
+
+def _abrir_posicao_long(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    df = _barras_quietas(25)
+    df = _concat_barra(df, close=110.0, high=110.5, low=109.5)
+    fonte = FonteIntradayFake(df)
+    ptem.tick(agora=_agora_mercado_aberto(), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+    return fonte, df
+
+
+def test_posicao_fecha_por_stop(tmp_path, monkeypatch):
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    estado = ptem._ler_estado()
+    nivel_stop = estado.posicao_aberta["nivel_stop_atual"]
+
+    df = _concat_barra(df, close=nivel_stop - 1, high=nivel_stop + 0.1, low=nivel_stop - 2)  # toca o stop
+    fonte.set_df(df)
+    resultado = ptem.tick(agora=_agora_mercado_aberto() + timedelta(minutes=5), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    assert resultado["posicao_aberta"] is False
+    trades = ptem.ler_trades()
+    assert len(trades) == 1
+    assert trades[0]["motivo_saida"] == "stop"
+
+
+def test_posicao_fecha_por_tempo_maximo(tmp_path, monkeypatch):
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+
+    agora = _agora_mercado_aberto()
+    # avanca MAX_BARRAS_HOLDING_INTRADAY candles sem tocar o stop
+    for _ in range(ptem.MAX_BARRAS_HOLDING_INTRADAY):
+        df = _concat_barra(df, close=110.0, high=110.3, low=109.8)
+        fonte.set_df(df)
+        agora += timedelta(minutes=5)
+        resultado = ptem.tick(agora=agora, intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    assert resultado["posicao_aberta"] is False
+    trades = ptem.ler_trades()
+    assert len(trades) == 1
+    assert trades[0]["motivo_saida"] == "tempo_maximo"
+
+
+def test_pnl_nao_realizado_atualiza_a_cada_tick_sem_fechar(tmp_path, monkeypatch):
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    df = _concat_barra(df, close=112.0, high=112.3, low=111.8)
+    fonte.set_df(df)
+    ptem.tick(agora=_agora_mercado_aberto() + timedelta(minutes=5), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    estado = ptem._ler_estado()
+    assert estado.posicao_aberta is not None
+    assert estado.posicao_aberta["pnl_nao_realizado"] > 0  # LONG com preco subindo
+
+
+def test_trade_fechado_registra_custo_e_slippage(tmp_path, monkeypatch):
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    agora = _agora_mercado_aberto()
+    for _ in range(ptem.MAX_BARRAS_HOLDING_INTRADAY):
+        df = _concat_barra(df, close=110.0, high=110.3, low=109.8)
+        fonte.set_df(df)
+        agora += timedelta(minutes=5)
+        ptem.tick(agora=agora, intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    trade = ptem.ler_trades()[0]
+    assert trade["custos"] == ptem.CUSTO_FIXO_PONTOS
+    assert trade["slippage_pontos"] == ptem.SLIPPAGE_PONTOS
+
+
+# --- Nao duplica entrada / limite de exposicao ---
+
+
+def test_nao_abre_segunda_posicao_enquanto_a_primeira_esta_aberta(tmp_path, monkeypatch):
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    df = _concat_barra(df, close=130.0, high=130.5, low=129.5)  # outro rompimento de alta
+    fonte.set_df(df)
+    ptem.tick(agora=_agora_mercado_aberto() + timedelta(minutes=5), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    estado = ptem._ler_estado()
+    assert estado.posicao_aberta["preco_entrada"] == 110.0  # ainda a primeira, nao trocou
+
+
+def test_cooldown_bloqueia_reentrada_no_mesmo_candle_do_fechamento(tmp_path, monkeypatch):
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    estado = ptem._ler_estado()
+    nivel_stop = estado.posicao_aberta["nivel_stop_atual"]
+    # mesma barra fecha por stop E teria sinal de rompimento de baixa logo depois -- cooldown deve bloquear
+    df = _concat_barra(df, close=nivel_stop - 1, high=nivel_stop + 0.1, low=nivel_stop - 20)
+    fonte.set_df(df)
+    ptem.tick(agora=_agora_mercado_aberto() + timedelta(minutes=5), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    estado = ptem._ler_estado()
+    assert estado.posicao_aberta is None
+    assert estado.barras_cooldown_restantes >= 1
+
+
+# --- Pausar / retomar / encerrar sessao ---
+
+
+def test_pausar_novas_entradas_nao_abre_posicao_mas_nao_afeta_sessao(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    ptem.pausar_novas_entradas()
+    df = _barras_quietas(25)
+    df = _concat_barra(df, close=110.0, high=110.5, low=109.5)
+    fonte = FonteIntradayFake(df)
+
+    resultado = ptem.tick(agora=_agora_mercado_aberto(), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+    assert resultado["posicao_aberta"] is False
+    estado = ptem._ler_estado()
+    assert estado.status_exibicao() == "PAUSED"
+
+
+def test_pausar_nao_interrompe_gestao_de_posicao_ja_aberta(tmp_path, monkeypatch):
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    ptem.pausar_novas_entradas()
+
+    estado = ptem._ler_estado()
+    nivel_stop = estado.posicao_aberta["nivel_stop_atual"]
+    df = _concat_barra(df, close=nivel_stop - 1, high=nivel_stop + 0.1, low=nivel_stop - 2)
+    fonte.set_df(df)
+    resultado = ptem.tick(agora=_agora_mercado_aberto() + timedelta(minutes=5), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    assert resultado["posicao_aberta"] is False  # stop continuou sendo avaliado e fechou normalmente
+
+
+def test_retomar_novas_entradas_remove_pausa_de_fato(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    ptem.pausar_novas_entradas()
+    assert ptem._ler_estado().status_exibicao() == "PAUSED"
+    ptem.retomar_novas_entradas()
+    assert ptem._ler_estado().status_exibicao() == "RUNNING"
+
+
+def test_encerrar_sessao_fecha_posicao_aberta_explicitamente(tmp_path, monkeypatch):
+    _abrir_posicao_long(tmp_path, monkeypatch)
+    estado = ptem.encerrar_sessao(preco_fechamento=115.0)
+
+    assert estado.sessao_ativa is False
+    assert estado.posicao_aberta is None
+    trades = ptem.ler_trades()
+    assert len(trades) == 1
+    assert trades[0]["motivo_saida"] == "encerramento_manual_sessao"
+    assert trades[0]["preco_saida"] == 115.0
+
+
+def test_encerrar_sessao_sem_posicao_aberta_apenas_para(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    estado = ptem.encerrar_sessao()
+    assert estado.sessao_ativa is False
+    assert ptem.ler_trades() == []
+
+
+def test_fechamento_automatico_no_fim_do_pregao(tmp_path, monkeypatch):
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    agora_apos_fechamento = datetime(2026, 11, 30, 17, 1, tzinfo=FUSO_B3)
+    resultado = ptem.tick(agora=agora_apos_fechamento, intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    assert resultado["status"] == "mercado_fechado"
+    trades = ptem.ler_trades()
+    assert len(trades) == 1
+    assert trades[0]["motivo_saida"] == "fechamento_pregao"
+
+
+# --- Recuperacao apos reinicio / idempotencia ---
+
+
+def test_estado_sobrevive_a_recarregar_do_disco(tmp_path, monkeypatch):
+    _abrir_posicao_long(tmp_path, monkeypatch)
+    # Simula "reinicio do motor": nenhum estado em memoria, so o que
+    # esta persistido em disco.
+    estado_recarregado = ptem._ler_estado()
+    assert estado_recarregado.posicao_aberta is not None
+    assert estado_recarregado.posicao_aberta["direcao"] == "compra"
+
+
+def test_lock_bloqueia_execucao_concorrente(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    assert ptem._lock_adquirir() is True
+    assert ptem._lock_adquirir() is False  # segundo "processo" nao consegue
+    ptem._lock_liberar()
+    assert ptem._lock_adquirir() is True
+
+
+def test_lock_obsoleto_e_sobrescrito(tmp_path, monkeypatch):
+    _isolar(tmp_path, monkeypatch)
+    import json
+
+    antigo = datetime.now(timezone.utc) - timedelta(seconds=ptem.LOCK_STALE_APOS_SEGUNDOS + 10)
+    ptem.LOCK_PATH.write_text(json.dumps({"pid": 99999, "adquirido_em": antigo.isoformat()}), encoding="utf-8")
+    assert ptem._lock_adquirir() is True
+
+
+def test_tick_pula_execucao_quando_lock_esta_ativo(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    ptem._lock_adquirir()
+    resultado = ptem.tick(agora=_agora_mercado_aberto(), intraday_source=FonteIntradayFake(_barras_quietas(25)))
+    assert resultado["status"] == "skipped_lock"
+    ptem._lock_liberar()
