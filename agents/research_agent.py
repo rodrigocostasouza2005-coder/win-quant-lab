@@ -36,12 +36,17 @@ aprovacao.
 1. Nunca sugerir uma familia que JA tem experimento registrado na
    memoria (evita pesquisa redundante -- item explicito do roadmap,
    secao 7, criterio 6 "sem pesquisa redundante").
-2. Entre as familias restantes, priorizar por `prioridade` (int, menor =
-   mais prioritario) definida no catalogo -- a ordem reflete julgamento
-   explicito documentado em cada entrada do catalogo (ex: ideias mais
-   simples/estabelecidas na literatura antes de ideias mais complexas ou
-   que dependem de dados que o projeto ainda nao tem).
-3. Se TODAS as familias do catalogo ja tiverem experimento -- o agente
+2. Entre as familias restantes NAO bloqueadas (`bloqueada=False`),
+   priorizar por `prioridade` (int, menor = mais prioritario) definida
+   no catalogo -- a ordem reflete julgamento explicito documentado em
+   cada entrada (ex: ideias mais simples/estabelecidas na literatura
+   antes de ideias mais complexas). Uma familia `bloqueada=True`
+   (ex: depende de dado que o projeto ainda nao tem) NUNCA e a sugestao
+   principal, mesmo com prioridade numerica menor que outra -- ela e so
+   listada separadamente, para nao sugerir algo inacionavel como "o
+   proximo passo".
+3. Se TODAS as familias do catalogo ja tiverem experimento OU estiverem
+   bloqueadas -- o agente
    diz isso explicitamente (`familia_sugerida=None`), nao inventa uma
    nova familia sozinho (criar uma familia nova no catalogo e decisao
    humana, nao deste agente).
@@ -68,6 +73,10 @@ class FamiliaCandidata:
     descricao: str
     justificativa: str
     prioridade: int  # menor = mais prioritario
+    bloqueada: bool = False
+    """True = candidata conhecida, mas inacionavel hoje (ex: depende de
+    dado que o projeto nao tem). Nunca e a sugestao PRINCIPAL -- so
+    listada para transparencia (ver `sugerir_proxima_pesquisa`)."""
 
 
 CATALOGO_FAMILIAS: list[FamiliaCandidata] = [
@@ -103,16 +112,29 @@ CATALOGO_FAMILIAS: list[FamiliaCandidata] = [
             "Prioridade mais baixa enquanto essa limitacao nao for resolvida."
         ),
         prioridade=5,
+        bloqueada=True,
     ),
     FamiliaCandidata(
         nome="volatility_expansion_contraction",
-        descricao="Entrada apos contracao extrema de volatilidade (squeeze), apostando em expansao subsequente.",
+        descricao="Entrada apos contracao extrema de volatilidade (squeeze), apostando em expansao subsequente (ja implementada, REJECTED).",
         justificativa=(
             "Complementar as 2 familias existentes (nem continuacao pura, nem reversao pura -- aposta "
             "na MUDANCA DE REGIME de volatilidade em si). Viavel com dados diarios atuais "
             "(MarketAgent ja calcula regime de vol -- reaproveitavel)."
         ),
         prioridade=4,
+    ),
+    FamiliaCandidata(
+        nome="momentum_absoluto",
+        descricao="Momentum de time-series (ex: retorno acumulado dos ultimos ~12 meses, fator classico) como sinal direcional.",
+        justificativa=(
+            "Fator classico e bem documentado (Jegadeesh/Titman), viavel com dados diarios atuais -- "
+            "difere do trend following (cruzamento de medias, reage a mudanca RECENTE de inclinacao) "
+            "por usar 1 unico lookback de retorno acumulado, sem depender de 2 medias moveis. "
+            "Adicionada ao catalogo apos o esgotamento das 4 familias anteriores (Fase 4c) -- ainda "
+            "nao implementada, fica para o Rodrigo decidir se quer tentar uma 5a familia."
+        ),
+        prioridade=6,
     ),
 ]
 
@@ -142,15 +164,19 @@ def sugerir_proxima_pesquisa(catalogo: list[FamiliaCandidata] | None = None) -> 
         f"{len(familias_tentadas)} familia(s) ja tentada(s): {', '.join(familias_tentadas) or '(nenhuma)'}."
     )
 
-    candidatas_nao_tentadas = sorted(
-        (f for f in catalogo if f.nome not in familias_tentadas),
-        key=lambda f: f.prioridade,
-    )
+    nao_tentadas = [f for f in catalogo if f.nome not in familias_tentadas]
+    candidatas_acionaveis = sorted((f for f in nao_tentadas if not f.bloqueada), key=lambda f: f.prioridade)
+    candidatas_bloqueadas = sorted((f for f in nao_tentadas if f.bloqueada), key=lambda f: f.prioridade)
 
-    if not candidatas_nao_tentadas:
+    if candidatas_bloqueadas:
+        nomes_bloqueadas = ", ".join(f"{f.nome} ({f.justificativa.split('--')[0].strip()})" for f in candidatas_bloqueadas)
+        justificativa.append(f"Candidatas BLOQUEADAS (nao acionaveis hoje, nunca sugeridas como principal): {nomes_bloqueadas}.")
+
+    if not candidatas_acionaveis:
         justificativa.append(
-            "TODAS as familias do catalogo atual ja tem experimento registrado -- nao ha sugestao nova "
-            "a fazer sem um ser humano ampliar o catalogo (este agente nao inventa familias novas sozinho)."
+            "Nenhuma familia ACIONAVEL restante no catalogo (as nao tentadas estao todas bloqueadas, ou "
+            "todas ja tem experimento registrado) -- nao ha sugestao nova a fazer sem um ser humano "
+            "ampliar o catalogo ou resolver o bloqueio (este agente nao inventa familias novas sozinho)."
         )
         return SugestaoPesquisa(
             familia_sugerida=None,
@@ -158,14 +184,14 @@ def sugerir_proxima_pesquisa(catalogo: list[FamiliaCandidata] | None = None) -> 
             familias_ja_tentadas=familias_tentadas,
         )
 
-    escolhida = candidatas_nao_tentadas[0]
+    escolhida = candidatas_acionaveis[0]
     justificativa.append(
-        f"Sugestao: '{escolhida.nome}' (prioridade {escolhida.prioridade} entre as nao tentadas). "
+        f"Sugestao: '{escolhida.nome}' (prioridade {escolhida.prioridade} entre as acionaveis nao tentadas). "
         f"{escolhida.descricao} Justificativa: {escolhida.justificativa}"
     )
-    if len(candidatas_nao_tentadas) > 1:
-        outras = ", ".join(f"{f.nome} (prioridade {f.prioridade})" for f in candidatas_nao_tentadas[1:])
-        justificativa.append(f"Outras candidatas nao tentadas, mas de prioridade menor: {outras}.")
+    if len(candidatas_acionaveis) > 1:
+        outras = ", ".join(f"{f.nome} (prioridade {f.prioridade})" for f in candidatas_acionaveis[1:])
+        justificativa.append(f"Outras candidatas acionaveis, mas de prioridade menor: {outras}.")
     justificativa.append(
         "Esta e uma SUGESTAO -- requer aprovacao humana explicita antes de qualquer implementacao. "
         "Este agente nao implementa, nao faz backtest, e nao decide estado de estrategia."
