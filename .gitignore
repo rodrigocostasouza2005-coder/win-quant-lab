@@ -6,6 +6,8 @@ __pycache__/
 # engine/backtest.py e engine/simulate.py. Nao versionar.
 data/raw/*.parquet
 data/processed/*.json
+data/processed/*.jsonl
+data/processed/*.flag
 # Memoria de pesquisa NAO e regeneravel -- excecao explicita.
 !data/processed/research_memory.json
 
