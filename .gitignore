@@ -36,3 +36,5 @@ logs/
 
 # Claude Code - permissoes locais (pessoais, nao versionar)
 .claude/settings.local.json
+# Claude Code - worktrees efemeros de agentes (nao versionar)
+.claude/worktrees/
