@@ -22,6 +22,7 @@ def _isolar(tmp_path, monkeypatch):
     monkeypatch.setattr(ptem, "TRADES_LOG_PATH", tmp_path / "trades.jsonl")
     monkeypatch.setattr(ptem, "EVENTS_LOG_PATH", tmp_path / "events.jsonl")
     monkeypatch.setattr(ptem, "LOCK_PATH", tmp_path / "lock.flag")
+    monkeypatch.setattr(ptem, "KILL_SWITCH_PATH", tmp_path / "kill_switch.flag")
 
 
 class FonteIntradayFake:
@@ -381,3 +382,132 @@ def test_tick_pula_execucao_quando_lock_esta_ativo(tmp_path, monkeypatch):
     resultado = ptem.tick(agora=_agora_mercado_aberto(), intraday_source=FonteIntradayFake(_barras_quietas(25)))
     assert resultado["status"] == "skipped_lock"
     ptem._lock_liberar()
+
+
+# --- Kill switch (missao autonoma 2026-11-30, auditoria Fase 2) ---
+
+
+def test_kill_switch_ativa_e_desativa(tmp_path, monkeypatch):
+    _isolar(tmp_path, monkeypatch)
+    assert ptem.esta_kill_switch_ativo() is False
+    ptem.ativar_kill_switch("teste")
+    assert ptem.esta_kill_switch_ativo() is True
+    ptem.desativar_kill_switch()
+    assert ptem.esta_kill_switch_ativo() is False
+
+
+def test_tick_com_kill_switch_ativo_sem_posicao_apenas_para_sessao(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    ptem.ativar_kill_switch("parada de emergencia")
+    resultado = ptem.tick(agora=_agora_mercado_aberto(), intraday_source=FonteIntradayFake(_barras_quietas(25)), pular_lock=True)
+    assert resultado["status"] == "kill_switch_acionado"
+    estado = ptem._ler_estado()
+    assert estado.sessao_ativa is False
+
+
+def test_kill_switch_fecha_posicao_aberta_nunca_abandona(tmp_path, monkeypatch):
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    ptem.ativar_kill_switch("parada de emergencia")
+    df = _concat_barra(df, close=112.0, high=112.3, low=111.8)
+    fonte.set_df(df)
+
+    resultado = ptem.tick(agora=_agora_mercado_aberto() + timedelta(minutes=5), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    assert resultado["status"] == "kill_switch_acionado"
+    estado = ptem._ler_estado()
+    assert estado.posicao_aberta is None
+    assert estado.sessao_ativa is False
+    trades = ptem.ler_trades()
+    assert len(trades) == 1
+    assert trades[0]["motivo_saida"] == "kill_switch_acionado"
+    assert trades[0]["preco_saida"] == 112.0
+
+
+def test_kill_switch_usa_preco_conhecido_se_fonte_falhar(tmp_path, monkeypatch):
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    # marca a mercado 1x com sucesso antes do kill switch
+    df = _concat_barra(df, close=113.0)
+    fonte.set_df(df)
+    ptem.tick(agora=_agora_mercado_aberto() + timedelta(minutes=5), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    ptem.ativar_kill_switch("teste")
+
+    class FonteQuebrada:
+        def load_intraday(self, *a, **k):
+            raise RuntimeError("falha simulada")
+
+    resultado = ptem.tick(agora=_agora_mercado_aberto() + timedelta(minutes=10), intraday_source=FonteQuebrada(), pular_lock=True)
+    assert resultado["status"] == "kill_switch_acionado"
+    trades = ptem.ler_trades()
+    assert trades[0]["preco_saida"] == 113.0  # ultimo preco_atual conhecido, nao bloqueou o encerramento
+
+
+# --- Health check ---
+
+
+def test_health_check_sem_sessao_ativa(tmp_path, monkeypatch):
+    _isolar(tmp_path, monkeypatch)
+    resumo = ptem.health_check(agora=_agora_mercado_aberto())
+    assert resumo["status_exibicao"] == "STOPPED"
+    assert resumo["kill_switch_ativo"] is False
+    assert resumo["atraso_minutos_desde_ultimo_candle"] is None
+
+
+def test_health_check_detecta_atraso_apos_candle_processado(tmp_path, monkeypatch):
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    # usa o timestamp REAL do ultimo candle persistido (nao `agora` do
+    # tick, que so controla o status do mercado -- os dois podem
+    # divergir, ver fixture `_barras_quietas`/`_concat_barra`).
+    ultimo_candle = datetime.fromisoformat(ptem._ler_estado().ultimo_candle_processado)
+    agora_check = ultimo_candle + timedelta(minutes=ptem.STALENESS_ALERTA_MINUTOS + 10)
+
+    resumo = ptem.health_check(agora=agora_check)
+    assert resumo["atraso_minutos_desde_ultimo_candle"] > ptem.STALENESS_ALERTA_MINUTOS
+    assert resumo["atraso_alerta"] is True
+
+
+def test_health_check_sem_atraso_logo_apos_tick(tmp_path, monkeypatch):
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    ultimo_candle = datetime.fromisoformat(ptem._ler_estado().ultimo_candle_processado)
+    resumo = ptem.health_check(agora=ultimo_candle + timedelta(minutes=1))
+    assert resumo["atraso_alerta"] is False
+
+
+def test_health_check_reflete_kill_switch_ativo(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    ptem.ativar_kill_switch("teste")
+    resumo = ptem.health_check()
+    assert resumo["kill_switch_ativo"] is True
+
+
+# --- Gap de candles (observabilidade) ---
+
+
+def test_gap_de_multiplos_candles_e_registrado_no_feed(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    df = _barras_quietas(25)
+    fonte = FonteIntradayFake(df)
+    ptem.tick(agora=_agora_mercado_aberto(), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    # simula 3 candles novos de uma vez (ex: agendador atrasou)
+    for _ in range(3):
+        df = _concat_barra(df, close=100.0, high=100.3, low=99.8)
+    fonte.set_df(df)
+    ptem.tick(agora=_agora_mercado_aberto() + timedelta(minutes=20), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    eventos = ptem.ler_eventos()
+    assert any(e["tipo"] == "gap_de_candles_detectado" for e in eventos)
+
+
+def test_sem_gap_quando_candles_sao_sequenciais(tmp_path, monkeypatch):
+    _iniciar(tmp_path, monkeypatch)
+    df = _barras_quietas(25)
+    fonte = FonteIntradayFake(df)
+    ptem.tick(agora=_agora_mercado_aberto(), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    df = _concat_barra(df, close=100.0)
+    fonte.set_df(df)
+    ptem.tick(agora=_agora_mercado_aberto() + timedelta(minutes=5), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
+
+    eventos = ptem.ler_eventos()
+    assert not any(e["tipo"] == "gap_de_candles_detectado" for e in eventos)

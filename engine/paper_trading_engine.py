@@ -87,6 +87,11 @@ STATE_PATH = _PROCESSED_DIR / "paper_trading_state.json"
 TRADES_LOG_PATH = _PROCESSED_DIR / "paper_trading_trades.jsonl"
 EVENTS_LOG_PATH = _PROCESSED_DIR / "paper_trading_events.jsonl"
 LOCK_PATH = _PROCESSED_DIR / "paper_trading.lock"
+KILL_SWITCH_PATH = _PROCESSED_DIR / "paper_trading_kill_switch.flag"
+"""Dedicado a este motor -- separado do kill switch do modo sombra
+diario (`engine.scheduler.KILL_SWITCH_PATH`) porque sao 2 sistemas
+independentes (granularidades/sessoes diferentes); acionar um nao deve
+silenciosamente afetar o outro."""
 
 CAPITAL_INICIAL_PADRAO = 10_000.0
 MAX_BARRAS_HOLDING_INTRADAY = 12  # 12 x 5min = 60 minutos
@@ -96,6 +101,7 @@ COOLDOWN_BARRAS_APOS_SAIDA = 1  # nao reabre no mesmo candle em que uma posicao 
 INTERVALO_REFRESH_CONTEXTO = timedelta(minutes=30)
 LOCK_STALE_APOS_SEGUNDOS = 120
 MAX_POSICOES_SIMULTANEAS = 1  # ver docstring do modulo -- 1 instrumento x 1 estrategia nesta versao
+STALENESS_ALERTA_MINUTOS = 20  # usado por health_check() -- ver docstring da funcao
 
 WIN_NOME = "win"
 
@@ -203,6 +209,54 @@ def ler_trades(limite: int | None = None) -> list[dict]:
     return linhas[-limite:] if limite else linhas
 
 
+def health_check(agora: datetime | None = None) -> dict:
+    """Resumo de saude do motor -- equivalente ao `engine.scheduler.health_check`
+    do modo sombra diario, mas especifico deste motor (granularidade
+    intraday). NAO substitui `health_check` do modo sombra -- sao 2
+    sistemas independentes (ver docstring de `KILL_SWITCH_PATH`).
+
+    `atraso_minutos`: None se a sessao nao esta ativa, o mercado esta
+    fechado, ou ainda nao ha nenhum candle processado. Quando o mercado
+    esta aberto e a sessao ativa, mede quanto tempo passou desde
+    `ultimo_candle_processado` -- um valor bem maior que
+    `STALENESS_ALERTA_MINUTOS` sinaliza que os ticks agendados podem ter
+    parado de rodar (ex: tarefa do Windows desabilitada/removida), sem
+    exigir que alguem monitore o Task Scheduler diretamente."""
+    if agora is None:
+        agora = datetime.now(timezone.utc)
+
+    estado = _ler_estado()
+    eventos_recentes = ler_eventos(limite=50)
+    contagem_por_tipo: dict[str, int] = {}
+    for ev in eventos_recentes:
+        contagem_por_tipo[ev.get("tipo", "?")] = contagem_por_tipo.get(ev.get("tipo", "?"), 0) + 1
+
+    atraso_minutos: float | None = None
+    atraso_alerta = False
+    if estado.sessao_ativa and estado.ultimo_candle_processado:
+        status_merc = status_mercado(agora)
+        if status_merc.aberto:
+            ultimo = datetime.fromisoformat(estado.ultimo_candle_processado)
+            if ultimo.tzinfo is None:
+                ultimo = ultimo.replace(tzinfo=status_merc.agora_b3.tzinfo)
+            atraso_minutos = (status_merc.agora_b3 - ultimo).total_seconds() / 60.0
+            atraso_alerta = atraso_minutos > STALENESS_ALERTA_MINUTOS
+
+    return {
+        "status_exibicao": estado.status_exibicao(),
+        "sessao_id": estado.sessao_id,
+        "kill_switch_ativo": esta_kill_switch_ativo(),
+        "ultimo_erro": estado.ultimo_erro,
+        "posicao_aberta": estado.posicao_aberta is not None,
+        "n_trades_sessao": estado.n_trades_sessao,
+        "ultimo_candle_processado": estado.ultimo_candle_processado,
+        "atraso_minutos_desde_ultimo_candle": atraso_minutos,
+        "atraso_alerta": atraso_alerta,
+        "eventos_recentes_analisados": len(eventos_recentes),
+        "contagem_eventos_por_tipo": contagem_por_tipo,
+    }
+
+
 def _lock_adquirir() -> bool:
     """Retorna True se adquiriu o lock. Lock obsoleto (mais antigo que
     `LOCK_STALE_APOS_SEGUNDOS`, ex: processo anterior crashou sem
@@ -230,6 +284,25 @@ def _lock_adquirir() -> bool:
 
 def _lock_liberar() -> None:
     LOCK_PATH.unlink(missing_ok=True)
+
+
+def esta_kill_switch_ativo() -> bool:
+    return KILL_SWITCH_PATH.exists()
+
+
+def ativar_kill_switch(motivo: str = "") -> None:
+    """Acionamento de emergencia: a PROXIMA chamada de `tick()` fecha
+    qualquer posicao aberta imediatamente (motivo "kill_switch_acionado")
+    e para a sessao -- nunca deixa uma posicao sem gestao."""
+    _PROCESSED_DIR.mkdir(parents=True, exist_ok=True)
+    KILL_SWITCH_PATH.write_text(
+        json.dumps({"ativado_em": datetime.now(timezone.utc).isoformat(), "motivo": motivo}),
+        encoding="utf-8",
+    )
+
+
+def desativar_kill_switch() -> None:
+    KILL_SWITCH_PATH.unlink(missing_ok=True)
 
 
 def _chave_dia(dt) -> str:
@@ -387,14 +460,38 @@ def tick(
         if not estado.sessao_ativa:
             return {"status": "sessao_parada"}
 
+        if intraday_source is None:
+            intraday_source = YFinanceIntradaySource()
+
+        if esta_kill_switch_ativo():
+            # Acionamento de emergencia: fecha qualquer posicao aberta
+            # AGORA (nunca a deixa sem gestao so porque o kill switch
+            # ligou) e para a sessao. Tenta um preco fresco; se o fetch
+            # falhar, usa o ultimo preco conhecido (marcacao a mercado
+            # do tick anterior) em vez de bloquear o encerramento.
+            if estado.posicao_aberta is not None:
+                try:
+                    df_win_ks = intraday_source.load_intraday(
+                        WIN_NOME, TICKERS[WIN_NOME], interval=INTERVAL_PADRAO, periodo=PERIODO_PADRAO
+                    )
+                    preco_fechamento = float(df_win_ks["Close"].iloc[-1])
+                except Exception:  # noqa: BLE001 -- fallback abaixo, nunca bloqueia o encerramento
+                    preco_fechamento = estado.posicao_aberta.get("preco_atual", estado.posicao_aberta["preco_entrada"])
+                _fechar_posicao(estado, preco_fechamento, "kill_switch_acionado")
+            estado.sessao_ativa = False
+            _registrar_evento(
+                "kill_switch_acionado",
+                "sessao encerrada automaticamente -- posicao (se havia) fechada, nunca abandonada",
+                sessao_id=estado.sessao_id,
+            )
+            _salvar_estado(estado)
+            return {"status": "kill_switch_acionado"}
+
         status_merc = status_mercado(agora)
         dia_atual = _chave_dia(status_merc.agora_b3)
         if estado.data_sessao_dia != dia_atual:
             estado.data_sessao_dia = dia_atual
             estado.capital_dia_inicio = estado.capital_atual
-
-        if intraday_source is None:
-            intraday_source = YFinanceIntradaySource()
 
         try:
             df_win = intraday_source.load_intraday(WIN_NOME, TICKERS[WIN_NOME], interval=INTERVAL_PADRAO, periodo=PERIODO_PADRAO)
@@ -416,6 +513,24 @@ def tick(
 
         ultimo_candle_ts = df_win.index[-1].isoformat()
         candle_novo = ultimo_candle_ts != estado.ultimo_candle_processado
+
+        if candle_novo and estado.ultimo_candle_processado:
+            # Observabilidade (nao muda logica): se mais de 1 candle se
+            # formou desde o ultimo tick processado (ex: tarefa agendada
+            # atrasou, maquina dormiu), a GESTAO de posicao ja trata
+            # cada barra em sequencia (loop abaixo) -- mas a avaliacao de
+            # NOVA entrada so olha a barra mais recente (deliberado, ver
+            # docstring do modulo sobre nao agir sobre sinal "velho").
+            # Registrar o gap deixa isso auditavel via health_check().
+            barras_desde_ultimo_processado = df_win.loc[df_win.index > pd.Timestamp(estado.ultimo_candle_processado)]
+            if len(barras_desde_ultimo_processado) > 1:
+                _registrar_evento(
+                    "gap_de_candles_detectado",
+                    f"{len(barras_desde_ultimo_processado)} candles novos desde o ultimo tick "
+                    "(provavel atraso do agendador) -- gestao de posicao reprocessa todos em ordem; "
+                    "avaliacao de NOVA entrada considera so o mais recente.",
+                    sessao_id=estado.sessao_id,
+                )
 
         if estado.barras_cooldown_restantes > 0 and candle_novo:
             estado.barras_cooldown_restantes -= 1
