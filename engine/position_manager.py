@@ -178,7 +178,7 @@ def abrir_posicao(
     )
 
 
-def avaliar_saida(posicao: PosicaoAberta, barra_atual) -> dict | None:
+def avaliar_saida(posicao: PosicaoAberta, barra_atual, max_barras_holding: int = MAX_BARRAS_HOLDING) -> dict | None:
     """Avalia UMA barra subsequente a entrada (NUNCA a barra do proprio dia
     de entrada -- ver docstring do modulo, secao "off-by-one") contra as 2
     regras de saida, nesta ordem de prioridade: stop, depois tempo maximo.
@@ -186,6 +186,14 @@ def avaliar_saida(posicao: PosicaoAberta, barra_atual) -> dict | None:
     `barra_atual`: qualquer mapeamento com chaves/labels "High", "Low",
     "Close" (dict ou `pd.Series` -- uma linha de DataFrame OHLC funciona
     diretamente).
+
+    `max_barras_holding`: parametro adicionado para o Paper Trading
+    Intraday (missao 2026-11-30) -- holding maximo em "barras" e um
+    conceito que muda de significado com o timeframe (5 barras diarias
+    = 5 dias; 5 barras de 5 minutos = 25 minutos). O default preserva
+    EXATAMENTE o comportamento anterior (`MAX_BARRAS_HOLDING=5`, usado
+    por `engine/backtest.py` e `engine/simulate.py`, modo diario) -- so
+    quem passa um valor diferente (ex: o motor intraday) muda o holding.
 
     Efeito colateral: SEMPRE incrementa `posicao.barras_desde_entrada` em
     1 (mesmo quando a posicao fecha nesta chamada) -- representa "mais uma
@@ -209,7 +217,7 @@ def avaliar_saida(posicao: PosicaoAberta, barra_atual) -> dict | None:
     if stop_disparado:
         return {"preco_saida": posicao.nivel_stop, "motivo": "stop"}
 
-    if posicao.barras_desde_entrada >= MAX_BARRAS_HOLDING:
+    if posicao.barras_desde_entrada >= max_barras_holding:
         return {"preco_saida": close, "motivo": "tempo_maximo"}
 
     return None

@@ -283,3 +283,30 @@ def test_win_agent_com_estrategia_volatility_expansion_plugada():
     assert sinal.setup == "expansao_alta"
     assert sinal.direcao == "compra"
     assert sinal.confianca > 0
+
+
+# --- exigir_volume=False (Paper Trading Intraday, 2026-11-30) ---
+
+
+def test_breakout_com_exigir_volume_false_confirma_sem_volume():
+    closes = [100.0] * 20 + [103.0]
+    volumes = [0.0] * 21  # intraday: volume SEMPRE zero (achado empirico)
+    df = _df_ohlcv(closes, volumes)
+
+    deteccao = EstrategiaBreakoutFalseBreakout(n_lookback=20, exigir_volume=False).detectar(df)
+    assert deteccao.setup == "breakout_alta"
+    assert deteccao.direcao == "compra"
+    assert deteccao.confirmado is True
+    assert "DESATIVADO" in deteccao.motivo
+
+
+def test_breakout_default_continua_exigindo_volume():
+    # Regressao: default (exigir_volume=True) nao muda -- com volume zero,
+    # a estrategia NAO confirma, exatamente como antes desta extensao.
+    closes = [100.0] * 20 + [103.0]
+    volumes = [0.0] * 21
+    df = _df_ohlcv(closes, volumes)
+
+    deteccao = EstrategiaBreakoutFalseBreakout(n_lookback=20).detectar(df)
+    assert deteccao.confirmado is False
+    assert "sem confirmacao de volume" in deteccao.motivo

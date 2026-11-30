@@ -1,0 +1,63 @@
+"""Testes de `engine/intraday_data_source.py`. NAO chama yfinance de
+verdade (sem rede) -- usa monkeypatch em `yf.download` com dados
+sinteticos controlados, seguindo o padrao de isolamento ja usado em
+`tests/test_data_source.py`."""
+
+from __future__ import annotations
+
+import numpy as np
+import pandas as pd
+import pytest
+
+import engine.intraday_data_source as mod
+from engine.intraday_data_source import IntradayDataInterface, YFinanceIntradaySource
+
+
+def _df_sintetico(n=50):
+    datas = pd.date_range("2026-11-27 10:00", periods=n, freq="5min", tz="America/Sao_Paulo")
+    precos = 100 + np.arange(n) * 0.1
+    return pd.DataFrame(
+        {"Open": precos, "High": precos + 0.1, "Low": precos - 0.1, "Close": precos, "Volume": [0.0] * n},
+        index=datas,
+    )
+
+
+def test_yfinance_intraday_source_cumpre_o_protocolo():
+    assert isinstance(YFinanceIntradaySource(), IntradayDataInterface)
+
+
+def test_load_intraday_retorna_dataframe_ohlcv(monkeypatch, tmp_path):
+    monkeypatch.setattr(mod.yf, "download", lambda *a, **k: _df_sintetico())
+    source = YFinanceIntradaySource(cache_dir=tmp_path)
+    df = source.load_intraday("win", "^BVSP")
+    assert list(df.columns) == ["Open", "High", "Low", "Close", "Volume"]
+    assert len(df) == 50
+
+
+def test_load_intraday_grava_cache_best_effort(monkeypatch, tmp_path):
+    monkeypatch.setattr(mod.yf, "download", lambda *a, **k: _df_sintetico())
+    source = YFinanceIntradaySource(cache_dir=tmp_path)
+    source.load_intraday("win", "^BVSP", interval="5m")
+    assert (tmp_path / "win_5m.parquet").exists()
+
+
+def test_load_intraday_levanta_erro_quando_yfinance_retorna_vazio(monkeypatch, tmp_path):
+    monkeypatch.setattr(mod.yf, "download", lambda *a, **k: pd.DataFrame())
+    source = YFinanceIntradaySource(cache_dir=tmp_path)
+    with pytest.raises(RuntimeError, match="nao retornou dados intraday"):
+        source.load_intraday("win", "^BVSP")
+
+
+def test_load_intraday_funciona_mesmo_se_cache_falhar(monkeypatch):
+    # cache_dir invalido (ex: caminho que nao pode ser criado) nao deve
+    # impedir o load real de dado -- cache e best-effort.
+    monkeypatch.setattr(mod.yf, "download", lambda *a, **k: _df_sintetico())
+    source = YFinanceIntradaySource(cache_dir=None)
+    monkeypatch.setattr(source, "_cache_dir", Pseudo_path_que_falha())
+    df = source.load_intraday("win", "^BVSP")
+    assert len(df) == 50
+
+
+class Pseudo_path_que_falha:
+    def mkdir(self, *a, **k):
+        raise OSError("falha simulada de disco")

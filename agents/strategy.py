@@ -55,12 +55,31 @@ class EstrategiaSinal(Protocol):
 class EstrategiaBreakoutFalseBreakout:
     """Rompimento da maxima/minima das ultimas N barras, confirmado por
     volume relativo. Logica IDENTICA a `WinAgent._detecta_breakout` antes
-    da Fase 4 -- ver `research/001-breakout-false-breakout/hypothesis.md`."""
+    da Fase 4 -- ver `research/001-breakout-false-breakout/hypothesis.md`.
 
-    def __init__(self, n_lookback: int = 20, filtro_volume_multiplicador: float = 1.2, volume_media_janela: int = 20):
+    `exigir_volume` (adicionado na missao Paper Trading Intraday,
+    2026-11-30): default `True` preserva EXATAMENTE o comportamento
+    anterior (regressao provada em `tests/test_strategy.py`). Motivo da
+    excecao: volume intraday do WIN (proxy ^BVSP via yfinance) e SEMPRE
+    ZERO (achado empirico, ver
+    `docs/auditoria_paper_trading_intraday_2026-11-30.md` secao 2.2) --
+    com `exigir_volume=True` em modo intraday, a estrategia nunca
+    confirmaria nenhum sinal. `exigir_volume=False` pula o filtro de
+    volume por completo (nao finge que ha volume, so remove o gate) --
+    usado explicitamente pelo motor de paper trading intraday, nunca no
+    backtest/modo sombra diario."""
+
+    def __init__(
+        self,
+        n_lookback: int = 20,
+        filtro_volume_multiplicador: float = 1.2,
+        volume_media_janela: int = 20,
+        exigir_volume: bool = True,
+    ):
         self.n_lookback = n_lookback
         self.filtro_volume_multiplicador = filtro_volume_multiplicador
         self.volume_media_janela = volume_media_janela
+        self.exigir_volume = exigir_volume
 
     def detectar(self, df: pd.DataFrame) -> ResultadoDeteccao:
         if len(df) < self.n_lookback + 1:
@@ -81,6 +100,16 @@ class EstrategiaBreakoutFalseBreakout:
         if setup == "nenhum":
             return ResultadoDeteccao("nenhum", "nenhuma", False, "sem rompimento valido")
 
+        direcao = "compra" if setup == "breakout_alta" else "venda"
+
+        if not self.exigir_volume:
+            return ResultadoDeteccao(
+                setup,
+                direcao,
+                True,
+                f"{setup} (filtro de volume DESATIVADO -- dado de volume indisponivel/nao confiavel neste modo)",
+            )
+
         volume_confirma = False
         if "Volume" in df.columns:
             media_volume = df["Volume"].rolling(self.volume_media_janela).mean().iloc[-1]
@@ -88,7 +117,6 @@ class EstrategiaBreakoutFalseBreakout:
             if media_volume and media_volume > 0:
                 volume_confirma = bool(volume_atual >= self.filtro_volume_multiplicador * media_volume)
 
-        direcao = "compra" if setup == "breakout_alta" else "venda"
         if not volume_confirma:
             return ResultadoDeteccao(
                 setup,
