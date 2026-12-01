@@ -4,4 +4,5 @@ numpy
 scipy
 pyarrow
 streamlit
+plotly
 pytest
