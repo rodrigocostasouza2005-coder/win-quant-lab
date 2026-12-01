@@ -106,10 +106,22 @@ CATALOGO_FAMILIAS: list[FamiliaCandidata] = [
         nome="orb_opening_range_breakout",
         descricao="Rompimento do range de abertura (primeiros N minutos/barras do pregao).",
         justificativa=(
-            "Depende de granularidade INTRADAY real (os dados atuais sao diarios via yfinance, "
-            "ver limitacao documentada em docs/roadmap_autonomia_2026-11-29.md secao 1.4) -- so "
-            "pode ser testada com qualidade depois de uma fonte de dados intraday real existir. "
-            "Prioridade mais baixa enquanto essa limitacao nao for resolvida."
+            "ATUALIZADO 2026-12-01 (missao 'Structural Evolution'): a justificativa original "
+            "('dados atuais sao diarios via yfinance') ficou DESATUALIZADA -- desde a missao Paper "
+            "Trading Intraday (2026-11-30) existe `engine/intraday_data_source.py`, granularidade "
+            "5min via yfinance. Mantida bloqueada mesmo assim, por 2 razoes novas e REAIS (nao a "
+            "razao antiga): (1) esse dado intraday e classificado como DataStatus.PROXY "
+            "(`engine/data_provenance.py`, substituto ^BVSP do contrato WIN real) -- aceitavel para "
+            "BACKTEST/pesquisa historica offline no mesmo padrao ja usado pelo resto do projeto "
+            "(todo o catalogo diario tambem e proxy ^BVSP), mas (2) o historico de 5min disponivel "
+            "via yfinance e de so ~60 dias (`PERIODO_PADRAO` em intraday_data_source.py) -- curto "
+            "demais para gerar com conforto uma amostra >= N_MINIMO_BACKTEST=30 trades (ORB gera no "
+            "maximo 1 sinal/dia, antes de qualquer filtro de confirmacao). Desbloquear esta familia "
+            "para pesquisa (aceitar PROXY + amostra curta como base) e uma decisao de design que "
+            "cabe ao Rodrigo tomar explicitamente, nao a este agente sozinho -- fica registrada "
+            "aqui para ele decidir, nao escondida. Mesmo se desbloqueada, falta a classe "
+            "`EstrategiaORB` em agents/strategy.py (nao implementada -- fora do escopo da missao "
+            "que atualizou esta entrada)."
         ),
         prioridade=5,
         bloqueada=True,
