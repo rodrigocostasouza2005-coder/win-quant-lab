@@ -2,15 +2,17 @@
 Dashboard Streamlit do win-quant-lab.
 
 SOMENTE SIMULACAO: nenhum dinheiro real, nenhuma conexao a corretora ou
-MT5. O WIN exibido aqui usa ^BVSP como PROXY TEMPORARIO (ver README.md e
-agents/win_agent.py). Todo numero de "capital"/"equity"/"P&L" neste
-dashboard e ficticio.
+MT5. O WIN exibido aqui usa ^BVSP como PROXY TEMPORARIO (ver README.md,
+`engine/data_provenance.py` e `agents/win_agent.py`). Todo numero de
+"capital"/"equity"/"P&L" neste dashboard e ficticio.
 
-2 abas:
+3 abas (reformulacao visual 2026-12-01, design system compartilhado em
+`dashboard/theme.py` -- ver docstring daquele modulo pro motivo):
   1. Modo Sombra Diario + Backtest (V1, sem mudanca de comportamento).
   2. Paper Trading Intraday (missao 2026-11-30,
      `docs/auditoria_paper_trading_intraday_2026-11-30.md`) -- simulacao
      continua durante o pregao, ver `engine/paper_trading_engine.py`.
+  3. LIVE QUANT DESK (`dashboard/live_quant_desk.py`).
 
 Rodar com: streamlit run dashboard/app.py
 """
@@ -28,17 +30,20 @@ ROOT = Path(__file__).resolve().parent.parent
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
+from dashboard import theme  # noqa: E402
+from agents.research_agent import CATALOGO_FAMILIAS, diagnosticar_catalogo  # noqa: E402
+from engine.data_provenance import classificar_fonte_win_atual  # noqa: E402
+from engine.paper_trading_engine import (  # noqa: E402
+    health_check as _health_check_global,
+    ler_estado as _ler_estado_global,
+)
+from engine.research_memory import consultar_experimentos  # noqa: E402
+
 SIM_STATE_PATH = ROOT / "data" / "processed" / "sim_state.json"
 BACKTEST_METRICS_PATH = ROOT / "data" / "processed" / "backtest_summary.json"
 
-st.set_page_config(page_title="win-quant-lab (SIMULACAO)", layout="wide")
-
-st.title("win-quant-lab -- laboratorio multiagente")
-st.warning(
-    "SIMULACAO com dinheiro ficticio em TODAS as abas. Sem conexao a corretora ou MT5, "
-    "sem ordem real enviada em nenhum momento. O 'WIN' exibido aqui usa ^BVSP como PROXY "
-    "TEMPORARIO -- nao e o contrato futuro real."
-)
+st.set_page_config(page_title="QUANT LAB (SIMULACAO)", layout="wide")
+theme.inject_css()
 
 
 def carregar_sim_state() -> dict | None:
@@ -84,13 +89,36 @@ def _gerar_dados_se_ausentes() -> None:
             st.caption(f"Nao foi possivel gerar backtest_summary.json automaticamente: {exc}")
 
 
+# ---------------------------------------------------------------------------
+# Dados globais lidos 1x por rerun, usados no header (igual nas 3 abas)
+# e na sidebar de status persistente. Nenhum destes e especifico de 1
+# aba -- sao o mesmo snapshot real de estado do sistema em todo lugar.
+# ---------------------------------------------------------------------------
+
+_estado_pt_global = _ler_estado_global()
+_saude_global = _health_check_global()
+_provenancia_global = classificar_fonte_win_atual()
+_diagnostico_global = diagnosticar_catalogo()
+
+theme.render_sidebar(
+    estado_pt=_estado_pt_global,
+    provenancia=_provenancia_global,
+    diagnostico=_diagnostico_global,
+)
+
 aba_sombra, aba_paper_trading, aba_live_desk = st.tabs(
     ["Modo Sombra Diario + Backtest", "Paper Trading Intraday", "LIVE QUANT DESK"]
 )
 
 with aba_sombra:
-    _gerar_dados_se_ausentes()
+    theme.render_header(
+        "MODO SOMBRA + BACKTEST",
+        estado_pt=_estado_pt_global,
+        provenancia=_provenancia_global,
+        saude=_saude_global,
+    )
 
+    _gerar_dados_se_ausentes()
     estado = carregar_sim_state()
 
     if estado is None:
@@ -99,90 +127,65 @@ with aba_sombra:
             "para gerar data/processed/sim_state.json."
         )
     else:
-        st.caption(f"Ultima atualizacao: {estado.get('atualizado_em', '?')} -- referencia: {estado.get('data_referencia', '?')}")
-
-        st.header("1. Leitura dos 6 agentes de mercado")
-        leituras = estado.get("leituras_mercado", {})
-        cols = st.columns(len(leituras) or 1)
-        for col, (nome, leitura) in zip(cols, leituras.items()):
-            with col:
-                st.subheader(nome)
-                st.metric("Tendencia", leitura.get("trend", "?"))
-                st.write(f"Momentum: {leitura.get('momentum_categoria', '?')} ({leitura.get('momentum_valor', 0):+.2f}%)")
-                st.write(f"Regime de vol.: {leitura.get('vol_regime', '?')}")
-                st.write(f"Forca relativa: {leitura.get('strength', 0):+.2f}")
-                if leitura.get("anomaly_flag"):
-                    st.error(f"Anomalia (z={leitura.get('anomaly_zscore', 0):.2f})")
-
-        st.header("2. Cenario do agente de Contexto")
-        contexto = estado.get("contexto", {})
-        c1, c2 = st.columns(2)
-        with c1:
-            st.metric("Apetite a risco", contexto.get("risk_appetite", "?"))
-        with c2:
-            st.metric("Confianca do consenso", f"{contexto.get('confidence', 0):.0%}")
-        if contexto.get("divergences"):
-            st.warning("Divergencias detectadas:\n" + "\n".join(f"- {d}" for d in contexto["divergences"]))
-
-        st.header("3. Decisao do Comite (com justificativa completa)")
-        decisao = estado.get("decisao_comite", {})
-        st.metric("Acao final", f"{decisao.get('acao', '?')} ({decisao.get('direcao', '?')})")
-        st.write(f"Confianca consolidada: {decisao.get('confianca', 0):.0%}")
-        st.markdown("**Justificativa, linha por linha:**")
-        for linha in decisao.get("justificativa", []):
-            st.markdown(f"- {linha}")
-
-        st.header("4. Posicao ficticia e equity")
-        posicao = estado.get("posicao_aberta")
-        cap_col1, cap_col2, cap_col3 = st.columns(3)
-        with cap_col1:
-            st.metric("Capital inicial (ficticio)", f"R$ {estado.get('capital_inicial', 0):,.2f}")
-        with cap_col2:
-            st.metric("Capital atual (ficticio)", f"R$ {estado.get('capital_atual', 0):,.2f}")
-        with cap_col3:
-            if posicao:
-                st.metric("Posicao aberta", f"{posicao.get('direcao', '?')} @ {posicao.get('preco_entrada', 0):.0f}")
-            else:
-                st.metric("Posicao aberta", "nenhuma")
-
-    st.header("5. Backtest historico")
-    resumo = carregar_backtest_summary()
-    if resumo is None:
-        st.info(
-            "Nenhum resumo de backtest encontrado. Rode `python -m engine.backtest` "
-            "(o script tambem grava data/processed/backtest_summary.json via engine/backtest.py)."
+        st.caption(
+            f"Referencia do modo sombra: {estado.get('data_referencia', '?')} "
+            f"(atualizado em {estado.get('atualizado_em', '?')})"
         )
-    else:
-        m1, m2, m3, m4 = st.columns(4)
-        with m1:
-            st.metric("Win rate", f"{resumo.get('win_rate', 0):.1%}")
-        with m2:
-            st.metric("Profit factor", f"{resumo.get('profit_factor', 0):.2f}")
-        with m3:
-            st.metric("Max drawdown", f"{resumo.get('max_drawdown', 0):.1%}")
-        with m4:
-            sharpe_val = resumo.get("sharpe_ratio")
-            st.metric(
-                "Sharpe (serie diaria, anualizado)",
-                f"{sharpe_val:.2f}" if sharpe_val is not None else "indisponivel",
-            )
-        st.write(f"N trades: {resumo.get('n_trades', 0)} | Expectancy por trade: R$ {resumo.get('expectancy', 0):.2f}")
 
-        equity_curve = resumo.get("equity_curve")
-        if equity_curve:
-            serie = pd.Series(equity_curve["valores"], index=pd.to_datetime(equity_curve["datas"]))
-            st.subheader("Equity curve ficticia (backtest)")
-            st.line_chart(serie)
+        # ---------- NIVEL 1: capital, posicao, sinal/decisao do comite ----------
+        decisao = estado.get("decisao_comite", {})
+        posicao = estado.get("posicao_aberta")
+        capital_inicial = estado.get("capital_inicial", 0)
+        capital_atual = estado.get("capital_atual", 0)
+        pnl = capital_atual - capital_inicial
 
-        if resumo.get("montecarlo"):
-            st.subheader("Monte Carlo (bootstrap, 5.000 cenarios)")
-            mc = resumo["montecarlo"]
-            st.write(
-                f"Retorno final -- p5: {mc['retorno_p5']:+.1%}  p50: {mc['retorno_p50']:+.1%}  p95: {mc['retorno_p95']:+.1%}"
+        with theme.panel("Capital, posicao e decisao do comite (ficticio)", nivel=1):
+            texto_posicao = (
+                f"{posicao.get('direcao', '?')} @ {posicao.get('preco_entrada', 0):.0f}" if posicao else "nenhuma"
             )
-            st.write(
-                f"Drawdown maximo -- p5: {mc['drawdown_p5']:.1%}  p50: {mc['drawdown_p50']:.1%}  p95: {mc['drawdown_p95']:.1%}"
+            theme.stat_grid(
+                [
+                    (theme.formatar_moeda(capital_atual), "Capital atual", ""),
+                    (theme.formatar_moeda(pnl, signed=True), "P&amp;L ficticio", theme.cor_valor(pnl)),
+                    (
+                        f"{decisao.get('acao', '?')} ({decisao.get('direcao', '?')})",
+                        "Acao do comite (sinal atual)",
+                        "",
+                    ),
+                    (theme.formatar_pct(decisao.get("confianca", 0)), "Confianca consolidada", ""),
+                    (texto_posicao, "Posicao aberta (exposicao)", ""),
+                ],
+                grande=True,
             )
+
+        # ---------- NIVEL 2: contexto de mercado / regime ----------
+        contexto = estado.get("contexto", {})
+        with theme.panel("Contexto de mercado e regime (Context Agent)"):
+            c1, c2 = st.columns(2)
+            with c1:
+                st.metric("Apetite a risco", contexto.get("risk_appetite", "?"))
+            with c2:
+                st.metric("Confianca do consenso", theme.formatar_pct(contexto.get("confidence", 0)))
+            if contexto.get("divergences"):
+                st.warning("Divergencias detectadas:\n" + "\n".join(f"- {d}" for d in contexto["divergences"]))
+
+        # ---------- NIVEL 3: detalhe tecnico / justificativa / backtest ----------
+        with st.expander("Leitura detalhada dos 6 agentes de mercado"):
+            theme.render_leituras_mercado(estado.get("leituras_mercado", {}))
+
+        with st.expander("Justificativa linha a linha do Comite de Investimento"):
+            for linha in decisao.get("justificativa", []):
+                st.markdown(f"- {linha}")
+
+    with st.expander("Backtest historico (pesquisa/diagnostico, nao e a sessao ao vivo)", expanded=(estado is None)):
+        resumo = carregar_backtest_summary()
+        if resumo is None:
+            st.info(
+                "Nenhum resumo de backtest encontrado. Rode `python -m engine.backtest` "
+                "(o script tambem grava data/processed/backtest_summary.json via engine/backtest.py)."
+            )
+        else:
+            theme.render_backtest_summary(resumo, compacto=False, with_curves=True)
 
     st.caption(
         "win-quant-lab -- dados diarios via yfinance, WIN = proxy ^BVSP, sem corretora/MT5. "
@@ -207,226 +210,224 @@ with aba_paper_trading:
         tick,
     )
     from engine.intraday_data_source import INTERVAL_PADRAO, PERIODO_PADRAO
-    from agents.research_agent import diagnosticar_catalogo
 
-    st.warning(
-        "PAPER TRADING INTRADAY -- ainda simulacao, dinheiro ficticio. Fonte: yfinance "
-        f"({INTERVAL_PADRAO}, {PERIODO_PADRAO}), proxy ^BVSP. Filtro de VOLUME DESATIVADO "
-        "(volume intraday do proxy e sempre zero -- achado documentado na auditoria). "
-        "ATRASO MEDIDO de ~20 minutos entre o horario real e o candle mais recente disponivel "
-        "(medicao empirica real, nao suposicao) -- isto NAO e tempo real estrito, e simulacao "
-        "reagindo a dado com atraso estrutural da fonte gratuita."
+    theme.render_header(
+        "PAPER TRADING INTRADAY",
+        estado_pt=_estado_pt_global,
+        provenancia=_provenancia_global,
+        saude=_saude_global,
     )
 
     pt_estado = ler_estado()
     status_exib = pt_estado.status_exibicao()
 
-    cor_status = {"RUNNING": "green", "PAUSED": "orange", "STOPPED": "gray", "ERROR": "red"}.get(status_exib, "gray")
+    # ---------- NIVEL 1: status, capital/equity, P&L, posicao, risco ----------
+    pnl_realizado = pt_estado.capital_atual - pt_estado.capital_inicial
+    pnl_nao_realizado = (pt_estado.posicao_aberta or {}).get("pnl_nao_realizado", 0.0)
+    retorno_dia = pt_estado.capital_atual - pt_estado.capital_dia_inicio
 
-    st.header("Status")
-    h1, h2, h3, h4 = st.columns(4)
-    with h1:
-        st.markdown(f"**Status:** :{cor_status}[{status_exib}]")
-    with h2:
-        st.metric("Fonte de dados", f"yfinance {INTERVAL_PADRAO}")
-    with h3:
-        st.metric("Trades na sessao atual", pt_estado.n_trades_sessao)
-    with h4:
+    with theme.panel("Status, capital e P&amp;L (simulado)", nivel=1):
+        theme.stat_grid(
+            [
+                (theme.pill_status_sessao(status_exib), "Status da sessao", ""),
+                (theme.formatar_moeda(pt_estado.capital_atual), "Equity atual", ""),
+                (theme.formatar_moeda(pnl_realizado, signed=True), "P&amp;L realizado", theme.cor_valor(pnl_realizado)),
+                (theme.formatar_moeda(pnl_nao_realizado, signed=True), "P&amp;L nao realizado", theme.cor_valor(pnl_nao_realizado)),
+                (theme.formatar_moeda(retorno_dia, signed=True), "Retorno do dia", theme.cor_valor(retorno_dia)),
+                ("1" if pt_estado.posicao_aberta else "0", "Posicoes abertas", ""),
+            ],
+            grande=True,
+        )
         if pt_estado.ultimo_erro:
             st.error(f"Erro: {pt_estado.ultimo_erro}")
 
-    with st.expander("Saúde do motor (health check)", expanded=False):
+    # ---------- NIVEL 2: proveniencia de dados do WIN (nunca confundir com real) ----------
+    with theme.panel("Proveniencia de dados do WIN", badge_html=theme.badge_data_status(_provenancia_global.status) + " "):
+        pv = _provenancia_global
+        pv1, pv2, pv3 = st.columns(3)
+        with pv1:
+            st.caption("Instrumento")
+            st.markdown(f"**{pv.ativo}** ({pv.bolsa}, {pv.tipo})")
+            st.caption(f"Contrato: {pv.contrato or 'n/a (indice a vista, sem contrato)'}")
+            st.caption(f"Vencimento: {pv.vencimento or 'n/a'}")
+        with pv2:
+            st.caption("Timeframe / fonte")
+            st.markdown(f"`{pv.timeframe}` -- {INTERVAL_PADRAO}/{PERIODO_PADRAO} (yfinance)")
+            st.caption(pv.fonte)
+        with pv3:
+            st.caption("Timestamps (UTC)")
+            st.markdown(f"Cotacao: `{pv.timestamp_cotacao.isoformat()}`")
+            st.markdown(f"Ingestao: `{pv.timestamp_ingestao.isoformat()}`")
+        if pv.status.value == "PROXY":
+            st.warning(
+                "Fonte classificada como PROXY -- `^BVSP` (Ibovespa a vista), NAO o contrato futuro WIN. "
+                "Isto bloqueia novas entradas se o status nao for REAL/DELAYED "
+                "(ver `engine/paper_trading_engine.py`, uso de `classificar_fonte_win_atual()`)."
+            )
+
+    with st.expander("Saude do motor (health check)", expanded=False):
         saude = health_check()
         sh1, sh2, sh3, sh4 = st.columns(4)
         with sh1:
-            st.metric("Kill switch", "ATIVO ⛔" if saude["kill_switch_ativo"] else "inativo")
+            st.metric("Kill switch", "ATIVO" if saude["kill_switch_ativo"] else "inativo")
         with sh2:
             atraso = saude["atraso_minutos_desde_ultimo_candle"]
             st.metric(
-                "Atraso desde último candle",
+                "Atraso desde ultimo candle",
                 f"{atraso:.1f} min" if atraso is not None else "n/d",
                 help=f"Limiar de alerta: {STALENESS_ALERTA_MINUTOS}min (calibrado pelo atraso estrutural "
                 "medido do yfinance, ~20min -- ver docs/auditoria_operacional_paper_trading_2026-11-30.md)",
             )
         with sh3:
             if saude["atraso_alerta"]:
-                st.error("⚠️ Atraso acima do normal -- possível falha do agendador")
+                st.error("Atraso acima do normal -- possivel falha do agendador")
             else:
                 st.success("Dentro do esperado")
         with sh4:
             st.metric("Eventos recentes analisados", saude["eventos_recentes_analisados"])
         st.caption(f"Contagem por tipo de evento: {saude['contagem_eventos_por_tipo']}")
 
-    st.subheader("Controles")
-    ctrl1, ctrl2, ctrl3, ctrl4, ctrl5 = st.columns(5)
-    with ctrl1:
-        if st.button("Iniciar", disabled=(status_exib in ("RUNNING", "PAUSED")), width="stretch"):
-            iniciar_sessao()
-            st.rerun()
-    with ctrl2:
-        if st.button("Pausar novas entradas", disabled=(status_exib != "RUNNING"), width="stretch"):
-            pausar_novas_entradas()
-            st.rerun()
-    with ctrl3:
-        if st.button("Retomar", disabled=(status_exib != "PAUSED"), width="stretch"):
-            retomar_novas_entradas()
-            st.rerun()
-    with ctrl4:
-        if st.button("Encerrar sessao", disabled=(status_exib == "STOPPED"), width="stretch", type="primary"):
-            encerrar_sessao()
-            st.rerun()
-    with ctrl5:
-        if st.button("Executar 1 ciclo agora", disabled=(status_exib not in ("RUNNING", "PAUSED")), width="stretch"):
-            with st.spinner("Rodando 1 ciclo (busca dado real via yfinance)..."):
-                resultado_ciclo = tick()
-            st.toast(f"Ciclo: {resultado_ciclo.get('status')}")
-            st.rerun()
-
-    st.caption(
-        "'Pausar novas entradas' NAO interrompe a gestao de posicoes ja abertas (stop/tempo "
-        "maximo continuam sendo avaliados). 'Encerrar sessao' fecha qualquer posicao aberta "
-        "explicitamente, nunca a abandona."
-    )
+    # ---------- NIVEL 2: controles operacionais ----------
+    with theme.panel("Controles"):
+        ctrl1, ctrl2, ctrl3, ctrl4, ctrl5 = st.columns(5)
+        with ctrl1:
+            if st.button("Iniciar", disabled=(status_exib in ("RUNNING", "PAUSED")), width="stretch"):
+                iniciar_sessao()
+                st.rerun()
+        with ctrl2:
+            if st.button("Pausar novas entradas", disabled=(status_exib != "RUNNING"), width="stretch"):
+                pausar_novas_entradas()
+                st.rerun()
+        with ctrl3:
+            if st.button("Retomar", disabled=(status_exib != "PAUSED"), width="stretch"):
+                retomar_novas_entradas()
+                st.rerun()
+        with ctrl4:
+            if st.button("Encerrar sessao", disabled=(status_exib == "STOPPED"), width="stretch", type="primary"):
+                encerrar_sessao()
+                st.rerun()
+        with ctrl5:
+            if st.button("Executar 1 ciclo agora", disabled=(status_exib not in ("RUNNING", "PAUSED")), width="stretch"):
+                with st.spinner("Rodando 1 ciclo (busca dado real via yfinance)..."):
+                    resultado_ciclo = tick()
+                st.toast(f"Ciclo: {resultado_ciclo.get('status')}")
+                st.rerun()
+        st.caption(
+            "'Pausar novas entradas' NAO interrompe a gestao de posicoes ja abertas (stop/tempo "
+            "maximo continuam sendo avaliados). 'Encerrar sessao' fecha qualquer posicao aberta "
+            "explicitamente, nunca a abandona."
+        )
 
     pt_estado = ler_estado()  # recarrega apos possivel acao de controle
 
-    st.header("KPIs")
-    k1, k2, k3, k4, k5, k6 = st.columns(6)
-    with k1:
-        st.metric("Capital inicial", f"R$ {pt_estado.capital_inicial:,.2f}")
-    with k2:
-        st.metric("Equity atual", f"R$ {pt_estado.capital_atual:,.2f}")
-    with k3:
-        pnl_realizado = pt_estado.capital_atual - pt_estado.capital_inicial
-        st.metric("P&L realizado", f"R$ {pnl_realizado:+,.2f}")
-    with k4:
-        pnl_nao_realizado = (pt_estado.posicao_aberta or {}).get("pnl_nao_realizado", 0.0)
-        st.metric("P&L nao realizado", f"R$ {pnl_nao_realizado:+,.2f}")
-    with k5:
-        retorno_dia = pt_estado.capital_atual - pt_estado.capital_dia_inicio
-        st.metric("Retorno do dia", f"R$ {retorno_dia:+,.2f}")
-    with k6:
-        st.metric("Posicoes abertas", 1 if pt_estado.posicao_aberta else 0)
+    # ---------- NIVEL 1 (detalhe): posicao aberta ----------
+    with theme.panel("Posicao aberta", nivel=1):
+        if pt_estado.posicao_aberta:
+            p = pt_estado.posicao_aberta
+            tabela_posicao = pd.DataFrame(
+                [
+                    {
+                        "Ativo": "WIN (proxy ^BVSP)",
+                        "Lado": p["direcao"],
+                        "Entrada": f"{p['preco_entrada']:.0f}",
+                        "Preco atual": f"{p.get('preco_atual', p['preco_entrada']):.0f}",
+                        "Stop": f"{p['nivel_stop_atual']:.0f}",
+                        "P&L": f"R$ {p.get('pnl_nao_realizado', 0.0):+.2f}",
+                        "Barras desde entrada": f"{p.get('barras_desde_entrada', 0)}/{MAX_BARRAS_HOLDING_INTRADAY}",
+                    }
+                ]
+            )
+            st.dataframe(tabela_posicao, width="stretch", hide_index=True)
+            with st.expander("Detalhes completos da posicao"):
+                st.json(p)
+        else:
+            st.caption("Nenhuma posicao aberta no momento.")
 
-    st.header("Posicao aberta")
-    if pt_estado.posicao_aberta:
-        p = pt_estado.posicao_aberta
-        tabela_posicao = pd.DataFrame(
-            [
-                {
-                    "Ativo": "WIN (proxy ^BVSP)",
-                    "Lado": p["direcao"],
-                    "Entrada": f"{p['preco_entrada']:.0f}",
-                    "Preco atual": f"{p.get('preco_atual', p['preco_entrada']):.0f}",
-                    "Stop": f"{p['nivel_stop_atual']:.0f}",
-                    "P&L": f"R$ {p.get('pnl_nao_realizado', 0.0):+.2f}",
-                    "Barras desde entrada": f"{p.get('barras_desde_entrada', 0)}/{MAX_BARRAS_HOLDING_INTRADAY}",
-                }
-            ]
-        )
-        st.dataframe(tabela_posicao, width="stretch", hide_index=True)
-        with st.expander("Detalhes completos da posicao"):
-            st.json(p)
-    else:
-        st.info("Nenhuma posicao aberta no momento.")
-
-    st.header("Feed de eventos (mais recentes primeiro)")
-    eventos = ler_eventos(limite=100)
-    if not eventos:
-        st.info("Nenhum evento registrado ainda -- inicie a sessao e rode um ciclo.")
-    else:
-        for ev in reversed(eventos[-30:]):
-            ts = ev.get("timestamp", "")
-            st.text(f"[{ts}] {ev.get('tipo', '?')}: {ev.get('detalhe', '')}")
-
-    st.header("Historico de operacoes")
-    trades = ler_trades()
-    if not trades:
-        st.info("Nenhuma operacao registrada ainda.")
-    else:
-        df_trades = pd.DataFrame(trades)
-        colunas_exibir = [
-            c
-            for c in [
-                "data_entrada", "data_saida", "estrategia", "direcao", "preco_entrada", "preco_saida",
-                "motivo_saida", "resultado_capital", "custos", "slippage_pontos",
-            ]
-            if c in df_trades.columns
-        ]
-        st.dataframe(df_trades[colunas_exibir].iloc[::-1], width="stretch", hide_index=True)
-
-    st.header("Resultado por categoria")
+    # ---------- NIVEL 2: resultado por categoria (contexto operacional) ----------
     from engine.paper_trading_analytics import resumo_completo
 
-    analytics = resumo_completo(trades=ler_trades())
-    if "mensagem" in analytics:
-        st.info(analytics["mensagem"])
-    else:
-        def _tabela_de_grupos(titulo: str, grupos: dict) -> None:
-            st.subheader(titulo)
-            if not grupos:
-                st.caption("Sem dados suficientes pra essa quebra.")
-                return
-            linhas = []
-            for nome, m in grupos.items():
-                linhas.append(
-                    {
-                        "Grupo": nome + (" ⚠️ amostra pequena" if m["amostra_insuficiente"] else ""),
-                        "N trades": m["n_trades"],
-                        "Win rate": f"{m['win_rate']:.1%}",
-                        "Profit factor": f"{m['profit_factor']:.2f}",
-                        "Expectancy": f"R$ {m['expectancy']:+.2f}",
-                        "Resultado total": f"R$ {m['resultado_total']:+.2f}",
-                    }
-                )
-            st.dataframe(pd.DataFrame(linhas), width="stretch", hide_index=True)
+    trades = ler_trades()
+    with theme.panel("Resultado por categoria"):
+        analytics = resumo_completo(trades=trades)
+        if "mensagem" in analytics:
+            st.caption(analytics["mensagem"])
+        else:
+            def _tabela_de_grupos(titulo: str, grupos: dict) -> None:
+                st.markdown(f"**{titulo}**")
+                if not grupos:
+                    st.caption("Sem dados suficientes pra essa quebra.")
+                    return
+                linhas = []
+                for nome, m in grupos.items():
+                    linhas.append(
+                        {
+                            "Grupo": nome + (" (amostra pequena)" if m["amostra_insuficiente"] else ""),
+                            "N trades": m["n_trades"],
+                            "Win rate": theme.formatar_pct(m["win_rate"]),
+                            "Profit factor": f"{m['profit_factor']:.2f}",
+                            "Expectancy": theme.formatar_moeda(m["expectancy"], signed=True),
+                            "Resultado total": theme.formatar_moeda(m["resultado_total"], signed=True),
+                        }
+                    )
+                st.dataframe(pd.DataFrame(linhas), width="stretch", hide_index=True)
 
-        ac1, ac2 = st.columns(2)
-        with ac1:
-            _tabela_de_grupos("Por estratégia", analytics["por_estrategia"])
-            _tabela_de_grupos("LONG vs. SHORT", analytics["por_direcao"])
-        with ac2:
-            _tabela_de_grupos("Por agente", analytics["por_agente"])
-            _tabela_de_grupos("Por horário de entrada", analytics["por_horario"])
+            ac1, ac2 = st.columns(2)
+            with ac1:
+                _tabela_de_grupos("Por estrategia", analytics["por_estrategia"])
+                _tabela_de_grupos("LONG vs. SHORT", analytics["por_direcao"])
+            with ac2:
+                _tabela_de_grupos("Por agente", analytics["por_agente"])
+                _tabela_de_grupos("Por horario de entrada", analytics["por_horario"])
+            st.caption(
+                "Sharpe NUNCA aparece nessas quebras (decisao deliberada -- exige serie diaria de "
+                "equity, nao faz sentido sobre uma amostra de trades; ver engine/paper_trading_analytics.py)."
+            )
         st.caption(
-            "Sharpe NUNCA aparece nessas quebras (decisao deliberada -- exige serie diaria de "
-            "equity, nao faz sentido sobre uma amostra de trades; ver engine/paper_trading_analytics.py)."
+            f"Position Manager intraday: stop ATR(14 barras x {INTERVAL_PADRAO}) x "
+            f"{MULTIPLICADOR_ATR_STOP_INTRADAY} | saida por tempo maximo: {MAX_BARRAS_HOLDING_INTRADAY} barras."
         )
 
-    st.caption(
-        f"Position Manager intraday: stop ATR(14 barras x {INTERVAL_PADRAO}) x "
-        f"{MULTIPLICADOR_ATR_STOP_INTRADAY} | saida por tempo maximo: {MAX_BARRAS_HOLDING_INTRADAY} barras. "
-        "Ver docs/auditoria_paper_trading_intraday_2026-11-30.md para limitacoes conhecidas."
-    )
-
-    st.header("Estratégias: catálogo e lacunas (Research Agent)")
-    diagnostico = diagnosticar_catalogo()
-    dg1, dg2 = st.columns(2)
-    with dg1:
-        st.subheader("Por estado formal")
-        if diagnostico.contagem_por_estado_formal:
-            st.dataframe(
-                pd.DataFrame(
-                    [{"Estado": k, "N famílias": v} for k, v in diagnostico.contagem_por_estado_formal.items()]
-                ),
-                width="stretch",
-                hide_index=True,
+    # ---------- NIVEL 2/3: catalogo de estrategias (Research Agent) ----------
+    with theme.panel("Catalogo de estrategias (Research Agent) -- estado formal real"):
+        theme.render_catalogo_estrategias(CATALOGO_FAMILIAS, consultar_experimentos())
+        if _diagnostico_global.nenhuma_familia_chegou_a_execucao_continua:
+            st.warning(
+                "Nenhuma familia chegou a PAPER_TRADING/APPROVED ainda -- so o breakout "
+                "(VALIDATION) roda neste motor hoje, ver docstring de engine/paper_trading_engine.py."
             )
+        for obs in _diagnostico_global.observacoes:
+            (st.warning if "LACUNA" in obs else st.caption)(obs)
+        st.caption(
+            "Research Agent so sugere/diagnostica -- nunca aprova, promove ou decide estado de "
+            "estrategia sozinho (ver agents/research_agent.py)."
+        )
+
+    # ---------- NIVEL 3: feed de eventos e historico (detalhe/log) ----------
+    with st.expander("Feed de eventos (mais recentes primeiro)"):
+        eventos = ler_eventos(limite=100)
+        if not eventos:
+            st.caption("Nenhum evento registrado ainda -- inicie a sessao e rode um ciclo.")
         else:
-            st.caption("Nenhuma família avaliada formalmente ainda.")
-        if diagnostico.familias_bloqueadas:
-            st.caption(f"Bloqueadas (falta de dado): {', '.join(diagnostico.familias_bloqueadas)}")
-    with dg2:
-        st.subheader("Lacunas identificadas")
-        for obs in diagnostico.observacoes:
-            if "LACUNA" in obs:
-                st.warning(obs)
-            else:
-                st.caption(obs)
-    st.caption(
-        "Research Agent so sugere/diagnostica -- nunca aprova, promove ou decide estado de "
-        "estrategia sozinho (ver agents/research_agent.py)."
-    )
+            for ev in reversed(eventos[-30:]):
+                ts = ev.get("timestamp", "")
+                st.text(f"[{ts}] {ev.get('tipo', '?')}: {ev.get('detalhe', '')}")
+
+    with st.expander("Historico de operacoes"):
+        if not trades:
+            st.caption("Nenhuma operacao registrada ainda.")
+        else:
+            df_trades = pd.DataFrame(trades)
+            colunas_exibir = [
+                c
+                for c in [
+                    "data_entrada", "data_saida", "estrategia", "direcao", "preco_entrada", "preco_saida",
+                    "motivo_saida", "resultado_capital", "custos", "slippage_pontos",
+                ]
+                if c in df_trades.columns
+            ]
+            st.dataframe(df_trades[colunas_exibir].iloc[::-1], width="stretch", hide_index=True)
+
+    st.caption("Ver docs/auditoria_paper_trading_intraday_2026-11-30.md para limitacoes conhecidas.")
 
 
 with aba_live_desk:
@@ -452,4 +453,6 @@ with aba_live_desk:
         verificar_integridade_trades=_lqd_verificar_integridade,
         consultar_experimentos=_lqd_consultar_experimentos,
         carregar_backtest_summary=carregar_backtest_summary,
+        provenancia=_provenancia_global,
+        catalogo_familias=CATALOGO_FAMILIAS,
     )

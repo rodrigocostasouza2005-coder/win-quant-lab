@@ -1,0 +1,15 @@
+# Tema nativo do dashboard (reformulacao visual 2026-12-01).
+#
+# Paleta definida pelo Rodrigo (terminal quantitativo, estetica
+# Bloomberg/mesa institucional) -- ver tambem `dashboard/theme.py`, que
+# define os MESMOS valores em Python para uso em HTML customizado
+# (badges, paineis). Qualquer mudanca de cor tem que ser feita nos 2
+# lugares (o Streamlit nao expoe as cores do config.toml de volta pro
+# Python em runtime).
+[theme]
+base = "dark"
+primaryColor = "#00C087"
+backgroundColor = "#0A0C0F"
+secondaryBackgroundColor = "#161B22"
+textColor = "#E6EAF0"
+font = "sans serif"
