@@ -43,6 +43,15 @@ foi a -37.63 em 2020-04-20, um evento REAL de mercado, nao corrupcao).
 Esta validacao e deliberadamente restrita ao WIN -- e o unico ativo cujo
 preco esta diretamente ligado a execucao/stop/P&L deste laboratorio."""
 
+JANELA_SALTO_DIARIO_WIN = 252
+"""Limita a verificacao de salto (LIMIAR_SALTO_PCT_DIARIO_WIN) aos
+ultimos 252 pregoes (~1 ano) do cache de 10 anos -- mesma correcao
+aplicada ao path intraday apos o incidente real de 2026-12-01 (ver
+`engine/price_sanity.py` e `engine/intraday_data_source.py`): sem isto,
+UMA UNICA anomalia antiga (ex: erro de dado de alguns anos atras, ja
+sem relevancia para nenhum indicador usado hoje) travaria TODA carga
+futura do cache, mesmo sem nenhum problema no dado recente."""
+
 TICKERS = {
     "sp500": "^GSPC",
     "nasdaq": "^IXIC",
@@ -112,7 +121,10 @@ class YFinanceSource:
             df.index = pd.to_datetime(df.index)
             if nome == "win":
                 validar_candles_ohlc(
-                    df, limiar_salto_pct=LIMIAR_SALTO_PCT_DIARIO_WIN, contexto=f"daily {nome} ({ticker}) [cache]"
+                    df,
+                    limiar_salto_pct=LIMIAR_SALTO_PCT_DIARIO_WIN,
+                    contexto=f"daily {nome} ({ticker}) [cache]",
+                    janela_salto=JANELA_SALTO_DIARIO_WIN,
                 )
             return df
 
@@ -132,7 +144,12 @@ class YFinanceSource:
             # LIMIAR_SALTO_PCT_DIARIO_WIN sobre por que os outros 5
             # mercados de contexto (ex: petroleo, que teve preco real
             # negativo em 2020) NAO passam por esta checagem.
-            validar_candles_ohlc(df, limiar_salto_pct=LIMIAR_SALTO_PCT_DIARIO_WIN, contexto=f"daily {nome} ({ticker})")
+            validar_candles_ohlc(
+                df,
+                limiar_salto_pct=LIMIAR_SALTO_PCT_DIARIO_WIN,
+                contexto=f"daily {nome} ({ticker})",
+                janela_salto=JANELA_SALTO_DIARIO_WIN,
+            )
         df.to_parquet(caminho)
         return df
 

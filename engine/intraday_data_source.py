@@ -52,6 +52,17 @@ duplicado, zero espurio, erro de unidade) sem bloquear movimento real de
 mercado mesmo em dia de alta volatilidade. Pode precisar calibracao --
 NAO e uma verdade absoluta."""
 
+JANELA_SALTO_INTRADAY = 300
+"""Limita a verificacao de salto (LIMIAR_SALTO_PCT_INTRADAY) as ultimas
+300 barras de 5min (~3 pregoes inteiros) -- bem mais que o necessario
+para ATR(14)/SMA(50)/lookback de 20 barras das estrategias atuais, mas
+exclui anomalias antigas (semanas atras) que, de outra forma, travariam
+TODO tick futuro so por ainda estarem dentro da janela de cache de 60
+dias. Corrige incidente real de 2026-12-01 (ver docstring de
+`engine/price_sanity.py`): um salto generico de 15.8% num candle de
+2026-10-26 travou o motor de paper trading por mais de 1h sem gestao de
+posicao, so porque esse candle ainda estava nos 60 dias de historico."""
+
 _INTRADAY_CACHE_DIR = Path(__file__).resolve().parent.parent / "data" / "raw" / "intraday"
 
 
@@ -91,6 +102,7 @@ class YFinanceIntradaySource:
         validar_candles_ohlc(
             df,
             limiar_salto_pct=LIMIAR_SALTO_PCT_INTRADAY,
+            janela_salto=JANELA_SALTO_INTRADAY,
             contexto=f"intraday {nome} ({ticker}, interval={interval})",
         )
 
