@@ -2,141 +2,114 @@
   "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68",
   "sessao_ativa": true,
   "pausar_novas_entradas": false,
-  "ultimo_erro": "falha ao obter dado intraday: intraday win (^BVSP, interval=5m): salto implausivel de preco (15.8%) detectado em 2026-10-26 10:45:00-03:00 (limiar=10%) -- dado rejeitado (sanity check de preco, heuristico -- ver engine/price_sanity.py).",
+  "ultimo_erro": null,
   "capital_inicial": 10000.0,
-  "capital_atual": 9999.53756703508,
+  "capital_atual": 9999.395413899752,
   "capital_dia_inicio": 9999.53756703508,
   "data_sessao_dia": "2026-12-01",
-  "posicao_aberta": {
-    "id": "50c22e31-ef50-4aec-8482-97dd4eb8f620",
-    "estrategia": "breakout_false_breakout_intraday",
-    "agente_origem": "WinAgent",
-    "direcao": "compra",
-    "direcao_num": 1,
-    "data_entrada": "2026-11-30",
-    "data_entrada_ts": "2026-11-30T15:20:00-03:00",
-    "preco_entrada": 178121.15625,
-    "quantidade_simulada": 1,
-    "tamanho_fracao_capital": 0.01,
-    "nivel_stop_inicial": 177874.93973214287,
-    "nivel_stop_atual": 177874.93973214287,
-    "atr_referencia": 123.10825892856519,
-    "motivo_entrada": "breakout_alta (filtro de volume DESATIVADO -- dado de volume indisponivel/nao confiavel neste modo); direcao (compra) DIVERGE do contexto global (risk-off) -- confianca reduzida, sinal mantido",
-    "justificativa_comite": [
-      "Contexto: risk-off com confianca 1.00",
-      "WIN: breakout_alta (compra) detectado, diverge de o contexto global (confianca do sinal=0.35). breakout_alta (filtro de volume DESATIVADO -- dado de volume indisponivel/nao confiavel neste modo); direcao (compra) DIVERGE do contexto global (risk-off) -- confianca reduzida, sinal mantido",
-      "Risco: aprovado, tamanho 1.0% do capital. aprovado, risco fixo de 1.0% do capital",
-      "Comite: acao final = comprar (compra), confianca consolidada 0.35"
-    ],
-    "pnl_nao_realizado": -0.09712918320849682,
-    "barras_desde_entrada": 1,
-    "historico_modificacoes": [
-      "aberta em 2026-11-30"
-    ],
-    "preco_atual": 177948.140625
-  },
-  "ultimo_candle_processado": "2026-11-30T15:25:00-03:00",
-  "ultima_atualizacao_contexto": "2026-11-30T18:25:12.837004+00:00",
+  "posicao_aberta": null,
+  "ultimo_candle_processado": "2026-12-01T11:00:00-03:00",
+  "ultima_atualizacao_contexto": "2026-12-01T14:14:31.958030+00:00",
   "contexto_cache": {
     "risk_appetite": "risk-off",
     "confidence": 1.0,
     "divergences": [],
     "detalhes": [
-      "sp500: tendencia=baixa, momentum=forte_baixa (-3.88%), vol=alta, forca=-6.54",
-      "nasdaq: tendencia=baixa, momentum=forte_baixa (-4.87%), vol=alta, forca=-9.23",
-      "bitcoin: tendencia=baixa, momentum=forte_baixa (-3.19%), vol=alta, forca=-24.28",
-      "ouro: tendencia=baixa, momentum=forte_baixa (-4.78%), vol=alta, forca=-6.15",
-      "petroleo: tendencia=baixa, momentum=forte_baixa (-5.79%), vol=alta, forca=-20.98"
+      "sp500: tendencia=baixa, momentum=baixa (-2.87%), vol=alta, forca=-4.17",
+      "nasdaq: tendencia=baixa, momentum=baixa (-2.61%), vol=alta, forca=-5.15",
+      "bitcoin: tendencia=baixa, momentum=neutro (+0.44%), vol=alta, forca=-23.83",
+      "ouro: tendencia=baixa, momentum=forte_baixa (-6.00%), vol=alta, forca=-7.36",
+      "petroleo: tendencia=baixa, momentum=forte_baixa (-6.83%), vol=alta, forca=-21.85"
     ]
   },
   "leituras_mercado_cache": {
     "sp500": {
       "nome": "sp500",
       "ticker": "^GSPC",
-      "data_referencia": "2026-11-27",
+      "data_referencia": "2026-11-30",
       "trend": "baixa",
-      "momentum_valor": -3.8842746926134986,
-      "momentum_categoria": "forte_baixa",
+      "momentum_valor": -2.868942226354909,
+      "momentum_categoria": "baixa",
       "vol_regime": "alta",
-      "vol_percentil": 0.9603174603174603,
+      "vol_percentil": 0.9563492063492064,
       "anomaly_flag": false,
-      "anomaly_zscore": 0.978761017270379,
-      "strength": -6.544682107323379
+      "anomaly_zscore": 0.44476854227597395,
+      "strength": -4.168341475131973
     },
     "nasdaq": {
       "nome": "nasdaq",
       "ticker": "^IXIC",
-      "data_referencia": "2026-11-27",
+      "data_referencia": "2026-11-30",
       "trend": "baixa",
-      "momentum_valor": -4.874972261657762,
-      "momentum_categoria": "forte_baixa",
+      "momentum_valor": -2.614001648825115,
+      "momentum_categoria": "baixa",
       "vol_regime": "alta",
-      "vol_percentil": 0.9603174603174603,
+      "vol_percentil": 0.9583333333333334,
       "anomaly_flag": false,
-      "anomaly_zscore": 1.0700253167832954,
-      "strength": -9.231245843020202
+      "anomaly_zscore": 0.6646220909600277,
+      "strength": -5.145125365260961
     },
     "bitcoin": {
       "nome": "bitcoin",
       "ticker": "BTC-USD",
       "data_referencia": "2026-11-30",
       "trend": "baixa",
-      "momentum_valor": -3.190845432781475,
-      "momentum_categoria": "forte_baixa",
+      "momentum_valor": 0.4430348926516725,
+      "momentum_categoria": "neutro",
       "vol_regime": "alta",
-      "vol_percentil": 0.7162698412698413,
+      "vol_percentil": 0.7103174603174603,
       "anomaly_flag": false,
-      "anomaly_zscore": 0.9054019704583448,
-      "strength": -24.283877821519184
+      "anomaly_zscore": -0.16940113797724965,
+      "strength": -23.82935950945579
     },
     "ouro": {
       "nome": "ouro",
       "ticker": "GC=F",
-      "data_referencia": "2026-11-29",
+      "data_referencia": "2026-11-30",
       "trend": "baixa",
-      "momentum_valor": -4.780898193492577,
+      "momentum_valor": -5.997995387065879,
       "momentum_categoria": "forte_baixa",
       "vol_regime": "alta",
-      "vol_percentil": 0.9285714285714286,
+      "vol_percentil": 0.9166666666666666,
       "anomaly_flag": false,
-      "anomaly_zscore": 0.9328636506533633,
-      "strength": -6.150118292392273
+      "anomaly_zscore": 0.3709964701753051,
+      "strength": -7.364857884144499
     },
     "petroleo": {
       "nome": "petroleo",
       "ticker": "CL=F",
-      "data_referencia": "2026-11-29",
+      "data_referencia": "2026-11-30",
       "trend": "baixa",
-      "momentum_valor": -5.792679985140947,
+      "momentum_valor": -6.831521667963503,
       "momentum_categoria": "forte_baixa",
       "vol_regime": "alta",
-      "vol_percentil": 0.7321428571428571,
+      "vol_percentil": 0.7301587301587301,
       "anomaly_flag": false,
-      "anomaly_zscore": 0.43430998000892346,
-      "strength": -20.97500026636909
+      "anomaly_zscore": 0.08871334741323855,
+      "strength": -21.85085792535334
     }
   },
   "leitura_win_cache": {
     "nome": "win",
     "ticker": "^BVSP",
-    "data_referencia": "2026-11-30",
-    "trend": "neutro",
-    "momentum_valor": 0.08373206687704027,
-    "momentum_categoria": "neutro",
-    "vol_regime": "baixa",
-    "vol_percentil": 0.027777777777777776,
+    "data_referencia": "2026-12-01",
+    "trend": "alta",
+    "momentum_valor": -0.536973840277033,
+    "momentum_categoria": "baixa",
+    "vol_regime": "alta",
+    "vol_percentil": 0.7003968253968254,
     "anomaly_flag": false,
-    "anomaly_zscore": 0.33094131389133025,
-    "strength": 0.1342794603154631
+    "anomaly_zscore": 0.26544089878257815,
+    "strength": -0.17623664379157572
   },
   "estado_risco": {
-    "perdas_consecutivas": 1,
-    "perda_do_dia": 4.624329649199433e-05,
+    "perdas_consecutivas": 2,
+    "perda_do_dia": 0.0,
     "bloqueado_no_dia": false,
     "dias_bloqueio_restantes": 0,
-    "ultima_data_processada": "2026-11-30"
+    "ultima_data_processada": "2026-12-01"
   },
   "barras_cooldown_restantes": 0,
-  "n_trades_sessao": 1,
-  "status_exibicao": "ERROR"
+  "n_trades_sessao": 2,
+  "status_exibicao": "RUNNING"
 }
