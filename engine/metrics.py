@@ -36,6 +36,42 @@ def expectancy(trades: pd.DataFrame) -> float:
     return float(trades["resultado_capital"].mean())
 
 
+_Z_IC95 = 1.959963984540054  # z para 95% (distribuicao normal padrao), mesma constante usada
+# manualmente em todos os registros existentes de win_rate_ic95_wilson em
+# data/processed/research_memory.json (ex: n=120 -> IC95% [46.08%, 63.61%]).
+
+
+def win_rate_ic95_wilson(acertos: int, n_trades: int) -> tuple[float, float]:
+    """Intervalo de confianca de 95% (Wilson score interval) para o win
+    rate, dado o numero de trades ganhadores (`acertos`) sobre o total
+    (`n_trades`) -- metodo padrao para IC de proporcao em amostra
+    pequena (mais robusto que a aproximacao normal simples, que pode
+    sair do intervalo [0,1] com poucas observacoes).
+
+    Usado por `research/orquestrador.py` para preencher
+    `CriteriosEstrategia.win_rate_ic95` (campo obrigatorio, nao-`None`)
+    de forma deterministica a partir dos dados reais -- antes desta
+    funcao existir, o IC95% de cada experimento registrado em
+    `data/processed/research_memory.json` era calculado a mao, fora do
+    repositorio.
+
+    `n_trades=0` retorna `(0.0, 1.0)` (intervalo totalmente nao
+    informativo -- correto, nao um valor inventado: sem nenhuma
+    observacao, qualquer win rate e igualmente possivel)."""
+    if n_trades <= 0:
+        return (0.0, 1.0)
+
+    z = _Z_IC95
+    p_hat = acertos / n_trades
+    denominador = 1 + (z**2) / n_trades
+    centro = p_hat + (z**2) / (2 * n_trades)
+    margem = z * ((p_hat * (1 - p_hat) / n_trades + (z**2) / (4 * n_trades**2)) ** 0.5)
+
+    limite_inferior = (centro - margem) / denominador
+    limite_superior = (centro + margem) / denominador
+    return (max(0.0, float(limite_inferior)), min(1.0, float(limite_superior)))
+
+
 def max_drawdown(equity_curve: pd.Series) -> float:
     """Retorna o drawdown maximo como fracao (negativo) do pico."""
     if equity_curve.empty:
