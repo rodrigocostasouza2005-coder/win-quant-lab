@@ -8,7 +8,7 @@
   "capital_dia_inicio": 9999.395413899752,
   "data_sessao_dia": "2026-12-02",
   "posicao_aberta": null,
-  "ultimo_candle_processado": "2026-12-02T13:30:00-03:00",
+  "ultimo_candle_processado": "2026-12-02T13:35:00-03:00",
   "ultima_atualizacao_contexto": "2026-12-02T16:49:55.450236+00:00",
   "contexto_cache": {
     "risk_appetite": "risk-off",
@@ -93,14 +93,14 @@
     "nome": "win",
     "ticker": "^BVSP",
     "data_referencia": "2026-12-02",
-    "trend": "baixa",
-    "momentum_valor": -0.06301686865474165,
+    "trend": "neutro",
+    "momentum_valor": 0.0386699269384394,
     "momentum_categoria": "neutro",
     "vol_regime": "baixa",
-    "vol_percentil": 0.24603174603174602,
+    "vol_percentil": 0.21031746031746032,
     "anomaly_flag": false,
-    "anomaly_zscore": -0.4968472052044674,
-    "strength": 0.42731735871992077
+    "anomaly_zscore": -0.033299524432590245,
+    "strength": 0.29934191076830713
   },
   "estado_risco": {
     "perdas_consecutivas": 2,
