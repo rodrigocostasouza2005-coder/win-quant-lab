@@ -25,7 +25,7 @@ from typing import Protocol, runtime_checkable
 import pandas as pd
 import yfinance as yf
 
-from engine.price_sanity import validar_candles_ohlc
+from engine.price_sanity import normalizar_ordem_e_duplicatas, validar_candles_ohlc
 
 LIMIAR_SALTO_PCT_DIARIO_WIN = 0.25
 """Heuristico (missao 2026-11-30, gap real de auditoria -- ver
@@ -119,6 +119,7 @@ class YFinanceSource:
         if caminho.exists() and not refresh:
             df = pd.read_parquet(caminho)
             df.index = pd.to_datetime(df.index)
+            df = normalizar_ordem_e_duplicatas(df, contexto=f"daily {nome} ({ticker}) [cache]")
             if nome == "win":
                 validar_candles_ohlc(
                     df,
@@ -139,6 +140,7 @@ class YFinanceSource:
 
         df = df[["Open", "High", "Low", "Close", "Volume"]].copy()
         df.index.name = "Date"
+        df = normalizar_ordem_e_duplicatas(df, contexto=f"daily {nome} ({ticker})")
         if nome == "win":
             # Validacao restrita ao WIN -- ver docstring de
             # LIMIAR_SALTO_PCT_DIARIO_WIN sobre por que os outros 5

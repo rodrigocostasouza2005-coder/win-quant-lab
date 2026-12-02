@@ -123,6 +123,31 @@ def test_load_aceita_candle_win_normal_sem_quebrar(monkeypatch, tmp_path):
     assert len(df) == 30
 
 
+def test_load_remove_candle_duplicado_e_reordena_fresh_download(monkeypatch, tmp_path):
+    # Fechamento de incidente 2026-12-02 (secao 4): mesma garantia
+    # defensiva do path intraday, aplicada ao path diario -- candle
+    # duplicado/fora de ordem no download fresco nao deve corromper
+    # qual barra e a "ultima" para o sanity-check de salto.
+    import engine.data_source as mod
+
+    df = _df_diario_sintetico()
+    duplicata = df.iloc[[5]].copy()
+    duplicata["Close"] = duplicata["Close"].iloc[0] + 0.5  # diferente mas dentro do limiar diario (25%)
+    df_sujo = pd.concat([df, duplicata])
+    df_sujo = df_sujo.iloc[[0, 2, 1] + list(range(3, len(df_sujo)))]  # desordena o inicio tambem
+    assert len(df_sujo) == 31
+    assert not df_sujo.index.is_monotonic_increasing
+
+    monkeypatch.setattr(mod.yf, "download", lambda *a, **k: df_sujo)
+    fonte = YFinanceSource(raw_dir=tmp_path)
+    df_carregado = fonte.load("win", ticker="^BVSP")
+
+    assert len(df_carregado) == 30
+    assert df_carregado.index.is_monotonic_increasing
+    assert not df_carregado.index.duplicated().any()
+    assert df_carregado.loc[df.index[5], "Close"] == df.loc[df.index[5], "Close"] + 0.5
+
+
 def test_load_sanity_check_nao_se_aplica_a_outros_mercados_de_contexto(monkeypatch, tmp_path):
     # Mesmo um salto/preco que violaria o limiar do WIN passa sem
     # problema para petroleo/bitcoin/etc -- por design (ver docstring de
