@@ -293,6 +293,54 @@ def test_posicao_fecha_por_stop(tmp_path, monkeypatch):
     assert trades[0]["motivo_saida"] == "stop"
 
 
+def test_gap_multiplo_com_stop_em_barra_antiga_fecha_na_barra_correta(tmp_path, monkeypatch):
+    """Regressao do incidente real de 2026-12-01 (teste C do pedido de
+    fechamento de incidente): quando varias barras chegam de uma vez
+    (gap do agendador) e o STOP foi tocado numa barra ANTIGA do lote
+    (nao a mais recente), o motor deve fechar a posicao no preco/
+    timestamp dessa barra antiga -- nunca no preco mais recente, mesmo
+    que o preco tenha se recuperado depois. Isso e exatamente o que
+    aconteceu de verdade: posicao aberta 2026-11-30 15:20, stop tocado
+    as 15:30 (10min depois), mas o motor so conseguiu reprocessar as
+    14:14 UTC do dia seguinte -- e fechou corretamente na barra das
+    15:30, nao na mais recente."""
+    fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
+    estado = ptem._ler_estado()
+    nivel_stop = estado.posicao_aberta["nivel_stop_atual"]
+
+    # Barra antiga (a 2a do lote) toca o stop; as barras seguintes do
+    # MESMO lote recuperam bem acima do stop -- simula exatamente o
+    # cenario real (preco voltou pra ~178k enquanto o stop era ~177.9k).
+    barra_do_stop = df.index[-1] + pd.Timedelta(minutes=5)
+    df = _concat_barra(df, close=nivel_stop - 1, high=nivel_stop + 0.1, low=nivel_stop - 2)
+    df = _concat_barra(df, close=nivel_stop + 50, high=nivel_stop + 60, low=nivel_stop + 40)
+    df = _concat_barra(df, close=nivel_stop + 100, high=nivel_stop + 110, low=nivel_stop + 90)
+    fonte.set_df(df)
+
+    # tick so roda bem depois (simula o atraso real -- varios ciclos de
+    # agendador perdidos de uma vez, como no incidente), mas ainda
+    # dentro do pregao (10:00-17:00, ver engine/market_calendar.py) --
+    # senao o tick retorna cedo por mercado fechado, sem processar nada.
+    resultado = ptem.tick(
+        agora=_agora_mercado_aberto() + timedelta(hours=3),
+        intraday_source=fonte,
+        daily_loader=_daily_loader_fake,
+        pular_lock=True,
+    )
+
+    assert resultado["posicao_aberta"] is False
+    trades = ptem.ler_trades()
+    assert len(trades) == 1
+    assert trades[0]["motivo_saida"] == "stop"
+    # fechou na barra ONDE o stop foi tocado, nao na ultima barra do lote
+    assert trades[0]["data_saida"] == barra_do_stop.isoformat()
+    assert trades[0]["preco_saida"] == pytest.approx(nivel_stop)
+    # nao abriu nenhuma posicao fantasma nem reagiu as barras seguintes
+    # (que estariam bem acima do stop, sem motivo pra nenhuma acao)
+    estado_final = ptem._ler_estado()
+    assert estado_final.posicao_aberta is None
+
+
 def test_posicao_fecha_por_tempo_maximo(tmp_path, monkeypatch):
     fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
 
