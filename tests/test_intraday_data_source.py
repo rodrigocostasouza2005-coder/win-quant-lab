@@ -161,3 +161,39 @@ def test_load_intraday_anomalia_dentro_da_janela_recente_ainda_e_rejeitada(monke
 
     with pytest.raises(RuntimeError, match="salto implausivel"):
         source.load_intraday("win", "^BVSP")
+
+
+# --- Fechamento de incidente 2026-12-02 (secao 4 da missao de integracao):
+# `validar_candles_ohlc` usa `df.tail(janela_salto)`, que depende de
+# ordem ascendente -- sem normalizacao defensiva, candle duplicado ou
+# fora de ordem (nunca observado no yfinance real, mas sem garantia)
+# poderia corromper silenciosamente qual barra e considerada "recente".
+
+
+def test_load_intraday_remove_candle_duplicado_mantendo_o_mais_recente(monkeypatch, tmp_path):
+    df = _df_sintetico(n=10)
+    duplicata = df.iloc[[5]].copy()
+    duplicata["Close"] = duplicata["Close"].iloc[0] + 0.05  # diferente mas dentro do limiar, pra nao disparar o sanity-check de salto
+    df_com_duplicata = pd.concat([df, duplicata]).sort_index(kind="stable")
+    assert len(df_com_duplicata) == 11
+
+    monkeypatch.setattr(mod.yf, "download", lambda *a, **k: df_com_duplicata)
+    source = YFinanceIntradaySource(cache_dir=tmp_path)
+    df_carregado = source.load_intraday("win", "^BVSP")
+
+    assert len(df_carregado) == 10
+    assert not df_carregado.index.duplicated().any()
+    assert df_carregado.loc[df.index[5], "Close"] == df.loc[df.index[5], "Close"] + 0.05  # ultima ocorrencia e a mantida
+
+
+def test_load_intraday_reordena_candles_fora_de_ordem_temporal(monkeypatch, tmp_path):
+    df = _df_sintetico(n=10)
+    df_fora_de_ordem = df.iloc[[3, 0, 1, 2, 4, 5, 6, 7, 8, 9]]  # embaralha so o inicio
+    assert not df_fora_de_ordem.index.is_monotonic_increasing
+
+    monkeypatch.setattr(mod.yf, "download", lambda *a, **k: df_fora_de_ordem)
+    source = YFinanceIntradaySource(cache_dir=tmp_path)
+    df_carregado = source.load_intraday("win", "^BVSP")
+
+    assert df_carregado.index.is_monotonic_increasing
+    assert len(df_carregado) == 10

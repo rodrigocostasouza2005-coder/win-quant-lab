@@ -38,7 +38,7 @@ from typing import Protocol, runtime_checkable
 import pandas as pd
 import yfinance as yf
 
-from engine.price_sanity import validar_candles_ohlc
+from engine.price_sanity import normalizar_ordem_e_duplicatas, validar_candles_ohlc
 
 INTERVAL_PADRAO = "5m"
 PERIODO_PADRAO = "60d"
@@ -98,6 +98,8 @@ class YFinanceIntradaySource:
 
         df = df[["Open", "High", "Low", "Close", "Volume"]].copy()
         df.index.name = "Datetime"
+
+        df = normalizar_ordem_e_duplicatas(df, contexto=f"intraday {nome} ({ticker}, interval={interval})")
 
         validar_candles_ohlc(
             df,

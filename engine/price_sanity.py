@@ -96,3 +96,29 @@ def validar_candles_ohlc(
                     f"{idx_exemplo} (limiar={limiar_salto_pct:.0%}, janela_salto={janela_salto}) -- "
                     "dado rejeitado (sanity check de preco, heuristico -- ver engine/price_sanity.py)."
                 )
+
+
+def normalizar_ordem_e_duplicatas(df: pd.DataFrame, *, contexto: str) -> pd.DataFrame:
+    """Garante ordenacao temporal ascendente e remove candles com
+    timestamp duplicado (missao 2026-12-02 -- gap de validacao
+    encontrado na auditoria de fechamento do incidente de sanity-check:
+    `validar_candles_ohlc` usa `df.tail(janela_salto)`, que SO funciona
+    corretamente se o df ja estiver ordenado por tempo crescente; o
+    codigo dependia implicitamente da ordem que o yfinance entrega, sem
+    nenhuma garantia defensiva propria).
+
+    Em caso de timestamp duplicado, mantem a ULTIMA ocorrencia (dado
+    mais recentemente retornado pela mesma chamada de rede, por
+    convencao -- nunca a primeira, que pode ser um valor provisorio).
+    Nao apaga nem reescreve historico real -- so resolve duplicidade de
+    INDICE dentro do MESMO df retornado por uma unica chamada, nunca
+    entre dois downloads diferentes. `contexto` nao e usado hoje (sem
+    log/excecao aqui, operacao silenciosa e idempotente), mas mantido
+    por simetria com `validar_candles_ohlc` para facilitar instrumentacao
+    futura sem mudar a assinatura."""
+    se_duplicado = df.index.duplicated(keep="last")
+    if se_duplicado.any():
+        df = df[~se_duplicado]
+    if not df.index.is_monotonic_increasing:
+        df = df.sort_index()
+    return df
