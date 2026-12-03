@@ -1,6 +1,8 @@
 # RELATÓRIO — Integração oficial do WIN ao QuantLabTrade (win-quant-lab)
 
-Resposta à missão "MISSÃO — INTEGRAÇÃO OFICIAL DO MINI ÍNDICE (WIN) AO QUANTLABTRADE" (2026-12-02). "QuantLabTrade" foi confirmado pelo Rodrigo como sendo o próprio projeto `win-quant-lab` — não existe nenhuma plataforma/corretora externa adicional a integrar. Este relatório reaproveita a pesquisa e implementação já feitas em 2026-11-30/12-01 (não refeitas do zero) e cobre apenas o que era genuinamente novo no pedido.
+Resposta à missão "MISSÃO — INTEGRAÇÃO OFICIAL DO MINI ÍNDICE (WIN) AO QUANTLABTRADE" (2026-12-02) e sua continuação "MISSÃO — CONCLUIR OBSERVABILIDADE E VALIDAR OPERAÇÃO INTRADAY" (2026-12-03). "QuantLabTrade" foi confirmado pelo Rodrigo como sendo o próprio projeto `win-quant-lab` — não existe nenhuma plataforma/corretora externa adicional a integrar. Este relatório reaproveita a pesquisa e implementação já feitas em 2026-11-30/12-01 (não refeitas do zero) e cobre apenas o que era genuinamente novo em cada pedido.
+
+**Atualização 2026-12-03**: seção 9 (observabilidade) implementada (`engine/observability.py`), referência cruzada reconfirmada por teste empírico direto (ver seção 8), tarefas do Windows revalidadas sem alteração adicional.
 
 ---
 
@@ -49,12 +51,32 @@ Já existe, desde a missão de redesign de 2026-12-01 (`dashboard/theme.py`, `da
 
 Não foi necessário implementar nada novo aqui — o que o pedido lista já está coberto, com uma ressalva de granularidade (ver seção 8).
 
+## 9. Observabilidade operacional (implementado em 2026-12-03)
+
+Módulo novo `engine/observability.py`, 100% read-only (nunca chama `tick()`, só lê `ler_eventos()`/`ler_trades()` públicos + `logs/sync_streamlit.log`):
+
+- **`calcular_resumo_operacional()`**: deriva ticks totais/com sucesso/com falha + horário e idade do último tick (via `logs/sync_streamlit.log` — necessário porque nem todo tick real deixa evento em `events.jsonl`, ex: quando o candle mais recente ainda é o mesmo do tick anterior); desconexões vs. dados rejeitados pelo sanity-check (distinguidos pelo texto real da mensagem de erro); reconexões (evento `erro_dados` seguido de qualquer evento normal); candles novos (via `atualizacao_mercado`) e estimativa via gaps (parsing do template fixo de `gap_de_candles_detectado`, documentado como aproximação textual, não contador estruturado); sinais identificados/aprovados/bloqueados com o motivo real preservado (nunca uma categoria inventada); trades simulados, stops executados, alvos atingidos (0 hoje — esperado, a estratégia atual não tem alvo formal, documentado como característica real, não lacuna).
+- **`classificar_estado_feed()`**: os 6 estados nominais pedidos (`mercado_fechado`/`motor_parado`/`fonte_desconectada`/`dados_atrasados`/`processando_normalmente`/`sem_informacao`), com ordem de precedência explícita — nunca classifica período sem informação como operacional.
+- Exposto no dashboard (aba "Paper Trading Intraday", novo expander "Observabilidade operacional").
+- 20 testes novos, 264 passando no total (242 pré-existentes + 3 da missão anterior + 20 novos — números cumulativos de todas as sessões), 0 regressão. `AppTest` confirma que o dashboard carrega sem exceção com a mudança.
+- **Métricas deliberadamente NÃO implementadas** (documentado, não estimado): "tempo médio de processamento por ciclo" (o motor não registra timestamp de início/fim de cada tick — instrumentar isso exigiria tocar `tick()`, fora do escopo read-only desta missão) e "candles pendentes em tempo real" (exigiria uma chamada de rede ao vivo só para exibir o dashboard, o que foi deliberadamente evitado).
+
+## 10. Re-validação das tarefas do Windows (2026-12-03, sem alteração adicional)
+
+Confirmado via `Get-ScheduledTask`/`Get-ScheduledTaskInfo`, sem tocar em nada que já estava correto:
+- `WinQuantLab-ModoSombra`: `State=Ready`, `LastTaskResult=0`, última execução 02/12 18:30, próxima 03/12 18:30, 0 execuções perdidas.
+- `WinQuantLab-PaperTradingIntraday`: `State=Ready`, `LastTaskResult=0`, última execução 03/12 11:40, próxima 03/12 11:45, 0 execuções perdidas.
+- Ambas com `WakeToRun=True`, `DisallowStartIfOnBatteries=False`, `StopIfGoingOnBatteries=False` (configuração aplicada em 2026-12-02, confirmada intacta).
+- `LIDACTION` (fechar tampa) confirmado ainda em `0` (não fazer nada) em AC e bateria.
+- **Ressalva honesta pedida explicitamente pelo Rodrigo**: "não presumir que WakeToRun garante retomada em qualquer condição física ou de energia" — de fato não garante. `WakeToRun` depende de suporte de firmware/BIOS para timer de despertar (a maioria dos notebooks modernos tem, mas não é universal) e não resolve: bateria completamente descarregada, desligamento físico, ou um reinício forçado pelo Windows Update no meio do pregão. Essas situações continuam dependendo do replay candle-a-candle (já validado) para reconciliar o estado na volta — não há proteção adicional contra a falha de energia/hardware em si.
+
 ## 8. Limitações que ainda existem
 
 1. **Nenhuma fonte real, gratuita e automatizável de dado intraday do WIN existe hoje** (reconfirmado, não é notícia nova desde 2026-11-30): yfinance/TradingView/Investing.com descartados (sem cobertura ou proibido por termos de uso), B3 oficial só manual, BRAPI.dev só diário e exige cadastro/API key, Nelogica/corretora exigem conexão banida pela regra de segurança.
-2. **Comparação com referência independente (seção 7) não resolvida** — nenhuma fonte gratuita sem autenticação foi encontrada para cruzar contra o Ibovespa, mesmo pesquisando especificamente para isso nesta missão.
-3. **Contadores de "candles processados"/"desconexões" são uma janela rolante dos últimos 50 eventos** (via `health_check()["contagem_eventos_por_tipo"]`), não um contador cumulativo vitalício. Avaliado e **não implementado** nesta missão por risco/esforço: um contador cumulativo exigiria tocar o fluxo central de `tick()` com mais superfície de mudança do que a correção pontual já feita. Fica como melhoria futura de baixo risco, se o Rodrigo confirmar que quer especificamente essa métrica.
-4. **Suspensão do notebook (seção 9)**: resolvida separadamente pelo orquestrador nesta mesma sessão — `LIDACTION` (fechar tampa) ajustado para "não fazer nada" em AC e bateria, e as 2 tarefas agendadas (`WinQuantLab-ModoSombra`, `WinQuantLab-PaperTradingIntraday`) tiveram `DisallowStartIfOnBatteries`/`StopIfGoingOnBatteries` desligados e `WakeToRun` ativado — tudo sem precisar de admin. A recuperação sem trade retroativo/sinal duplicado e com reconstrução de histórico antes de voltar a operar já estava validada no incidente de 2026-12-01 (replay candle-a-candle, idempotente).
+2. **Comparação com referência independente (seção 7) permanece não resolvida** — reconfirmado em 2026-12-03 com teste empírico direto e fresco (`curl` contra `brapi.dev/api/quote/^BVSP` → exige token; `economia.awesomeapi.com.br/last/IBOV` → índice não suportado, API é focada em moeda/cripto). Nenhuma fonte gratuita, sem autenticação e confiável foi encontrada nas duas tentativas (2026-12-02 e 2026-12-03). Isto é uma limitação externa real, não falta de esforço.
+3. ~~Contadores de "candles processados"/"desconexões" eram só uma janela rolante de 50 eventos~~ — **resolvido em 2026-12-03** via `engine/observability.py`, que escaneia o histórico completo de eventos/trades/log do scheduler (não mais limitado a uma janela rolante). Ver seção 9.
+4. **Suspensão do notebook (seção 9 da missão original)**: resolvida pelo orquestrador — `LIDACTION` (fechar tampa) ajustado para "não fazer nada" em AC e bateria, e as 2 tarefas agendadas tiveram `DisallowStartIfOnBatteries`/`StopIfGoingOnBatteries` desligados e `WakeToRun` ativado — tudo sem precisar de admin, reconfirmado intacto em 2026-12-03 (ver seção 10). A recuperação sem trade retroativo/sinal duplicado e com reconstrução de histórico antes de voltar a operar já estava validada no incidente de 2026-12-01 (replay candle-a-candle, idempotente). Ressalva real: `WakeToRun` não cobre falta de energia/hardware (ver seção 10).
+5. **"Tempo médio de processamento por ciclo" e "candles pendentes em tempo real" não são instrumentados** (ver seção 9) — decisão deliberada de manter o módulo de observabilidade 100% read-only nesta missão, não uma lacuna escondida.
 
 ## CRITÉRIO DE CONCLUSÃO (explícito, conforme pedido)
 
