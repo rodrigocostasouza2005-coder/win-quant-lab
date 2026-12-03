@@ -287,6 +287,60 @@ with aba_paper_trading:
             st.metric("Eventos recentes analisados", saude["eventos_recentes_analisados"])
         st.caption(f"Contagem por tipo de evento: {saude['contagem_eventos_por_tipo']}")
 
+    # ---------- NIVEL 3: observabilidade operacional (missao 2026-12-02/03) ----------
+    with st.expander("Observabilidade operacional (metricas derivadas de eventos/log reais)", expanded=False):
+        from engine.observability import classificar_estado_feed, calcular_resumo_operacional
+
+        resumo_op = calcular_resumo_operacional()
+        estado_feed = classificar_estado_feed(
+            ultimo_erro=pt_estado.ultimo_erro,
+            atraso_minutos=saude["atraso_minutos_desde_ultimo_candle"],
+            atraso_alerta=saude["atraso_alerta"],
+            sessao_ativa=pt_estado.sessao_ativa,
+        )
+        st.markdown(f"**Estado do feed agora:** `{estado_feed}`")
+
+        st.caption("Alimentacao de dados")
+        oc1, oc2, oc3, oc4 = st.columns(4)
+        with oc1:
+            st.metric("Ticks totais (log)", resumo_op.ticks_totais if resumo_op.ticks_totais is not None else "n/d")
+        with oc2:
+            st.metric("Desconexoes", resumo_op.desconexoes_total)
+        with oc3:
+            st.metric("Dados rejeitados (sanity-check)", resumo_op.dados_rejeitados_total)
+        with oc4:
+            st.metric("Reconexoes", resumo_op.reconexoes_total)
+
+        st.caption("Processamento de candles")
+        oc5, oc6, oc7, oc8 = st.columns(4)
+        with oc5:
+            st.metric("Candles novos (eventos)", resumo_op.candles_novos_eventos)
+        with oc6:
+            st.metric("Candles via gap (estimado)", resumo_op.candles_novos_estimados_via_gap)
+        with oc7:
+            st.metric("Gaps detectados", resumo_op.gaps_detectados_total)
+        with oc8:
+            st.metric("Ciclos pulados (lock)", resumo_op.ciclos_pulados_por_lock_total)
+
+        st.caption("Operacao")
+        oc9, oc10, oc11, oc12 = st.columns(4)
+        with oc9:
+            st.metric("Sinais identificados", resumo_op.sinais_identificados_total)
+        with oc10:
+            st.metric("Sinais aprovados", resumo_op.sinais_aprovados_total)
+        with oc11:
+            st.metric("Sinais bloqueados", resumo_op.sinais_bloqueados_total)
+        with oc12:
+            st.metric("Stops executados", resumo_op.stops_executados_total)
+
+        if resumo_op.motivos_bloqueio:
+            st.caption("Motivos de bloqueio (contagem real, nao categorias inventadas)")
+            st.json(resumo_op.motivos_bloqueio)
+
+        if resumo_op.observacoes:
+            for obs_txt in resumo_op.observacoes:
+                st.caption(f"Nota: {obs_txt}")
+
     # ---------- NIVEL 2: controles operacionais ----------
     with theme.panel("Controles"):
         ctrl1, ctrl2, ctrl3, ctrl4, ctrl5 = st.columns(5)
