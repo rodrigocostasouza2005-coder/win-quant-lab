@@ -254,6 +254,31 @@ def badge_estado_estrategia(estado_formal: str | None) -> str:
     return f'<span class="ql-badge {classe}">{label}</span>'
 
 
+# Classificacao de PRONTIDAO OPERACIONAL (engine.readiness.ClassificacaoProntidao,
+# missao 2026-12-03). Cores deliberadamente DIFERENTES do estado formal
+# acima: aqui BLOQUEADA_POR_QUALIDADE_DE_DADOS e vermelho (impeditivo),
+# NAO_VALIDADA e neutro/dim (nao e reprovacao, so "ainda sem evidencia" --
+# mesmo um REJECTED do motor formal cai aqui, mas o badge nao deve
+# parecer tao grave quanto um bloqueio de dado), EM_VALIDACAO ambar,
+# VALIDADA_EM_SIMULACAO verde (mas NUNCA implica liberacao de dinheiro
+# real -- isso e decidido por uma lista separada de 10 condicoes,
+# fora deste badge).
+_PRONTIDAO_BADGE = {
+    "NAO_VALIDADA": ("ql-badge-dim", "NAO VALIDADA"),
+    "EM_VALIDACAO": ("ql-badge-warn", "EM VALIDACAO"),
+    "VALIDADA_EM_SIMULACAO": ("ql-badge-good", "VALIDADA EM SIMULACAO"),
+    "BLOQUEADA_POR_QUALIDADE_DE_DADOS": ("ql-badge-bad", "BLOQUEADA (DADOS)"),
+}
+
+
+def badge_prontidao(classificacao) -> str:
+    """Badge HTML pra `engine.readiness.ClassificacaoProntidao`. Aceita
+    o enum ou a string do `.value` -- nunca inventa uma 5a categoria."""
+    valor = classificacao.value if hasattr(classificacao, "value") else str(classificacao)
+    classe, label = _PRONTIDAO_BADGE.get(valor, ("ql-badge-dim", valor))
+    return f'<span class="ql-badge {classe}">{label}</span>'
+
+
 _SESSAO_PILL_CLASSE = {"RUNNING": "running", "PAUSED": "paused", "STOPPED": "stopped", "ERROR": "error"}
 
 

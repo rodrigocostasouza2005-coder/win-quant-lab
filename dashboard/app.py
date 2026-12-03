@@ -456,6 +456,35 @@ with aba_paper_trading:
             "estrategia sozinho (ver agents/research_agent.py)."
         )
 
+    # ---------- NIVEL 2: PRONTIDAO OPERACIONAL (missao 2026-12-03) ----------
+    with theme.panel("PRONTIDAO OPERACIONAL -- evidencia real de simulacao, nao liberacao de dinheiro real"):
+        from engine.readiness import avaliar_prontidao_todas_familias
+
+        st.caption(
+            "Classificacao objetiva, derivada so de experimentos ja registrados -- nenhuma nota "
+            "ou percentual de confianca inventado. Mesmo VALIDADA EM SIMULACAO NAO autoriza "
+            "dinheiro real (ver docs/missao_capital_pequeno_2026-12-03.md para os 10 criterios "
+            "separados exigidos antes disso)."
+        )
+        for pf in avaliar_prontidao_todas_familias():
+            with st.container(border=True):
+                st.markdown(f"**{pf.familia}** &nbsp; {theme.badge_prontidao(pf.classificacao)}", unsafe_allow_html=True)
+                if pf.n_trades is not None:
+                    pr1, pr2, pr3, pr4 = st.columns(4)
+                    with pr1:
+                        st.metric("N trades", pf.n_trades)
+                    with pr2:
+                        st.metric("Profit factor", f"{pf.profit_factor:.3f}" if pf.profit_factor is not None else "n/d")
+                    with pr3:
+                        st.metric("Max drawdown", theme.formatar_pct(pf.max_drawdown) if pf.max_drawdown is not None else "n/d")
+                    with pr4:
+                        st.metric("Estado formal motor", pf.estado_formal_motor or "n/d")
+                if pf.pendencias:
+                    st.caption("Pendencias para avancar de classificacao:")
+                    for pend in pf.pendencias:
+                        st.caption(f"- {pend}")
+                st.caption(pf.fonte_dados)
+
     # ---------- NIVEL 3: feed de eventos e historico (detalhe/log) ----------
     with st.expander("Feed de eventos (mais recentes primeiro)"):
         eventos = ler_eventos(limite=100)
