@@ -437,3 +437,132 @@ def run_backtest_intraday(
         },
         avisos=avisos,
     )
+
+
+def _versao_codigo_atual() -> str:
+    """Mesma convencao de `research/orquestrador.py::_versao_codigo_atual`
+    -- hash curto do HEAD do worktree, nunca inventado se o git nao
+    estiver disponivel."""
+    import subprocess
+    from pathlib import Path
+
+    raiz = Path(__file__).resolve().parent.parent
+    try:
+        saida = subprocess.run(
+            ["git", "rev-parse", "--short", "HEAD"], cwd=raiz, capture_output=True, text=True, check=True, timeout=10,
+        )
+        sujo = subprocess.run(
+            ["git", "status", "--porcelain"], cwd=raiz, capture_output=True, text=True, check=True, timeout=10,
+        ).stdout.strip()
+        hash_curto = saida.stdout.strip()
+        return f"{hash_curto}{'+alteracoes_nao_commitadas' if sujo else ''}" if hash_curto else "git_indisponivel"
+    except Exception:
+        return "git_indisponivel (nao foi possivel resolver HEAD)"
+
+
+def registrar_resultado_intraday(
+    resultado: ResultadoBacktestIntraday,
+    *,
+    familia_nome: str,
+    hipotese: str,
+) -> int:
+    """Registra `resultado` em `engine.research_memory`, no MESMO schema
+    dos experimentos diarios existentes -- mas com `familia` SEMPRE
+    sufixada `_intraday_5m` (NUNCA grava sob o mesmo nome da familia
+    diaria -- regra explicita da missao: "nao misturar resultados de
+    estrategias ou versoes diferentes"). `dataset_periodo` e
+    `resultado_resumo` deixam claro, em texto, que e intraday/5min e
+    qual a fonte (sempre PROXY hoje).
+
+    Sharpe/Sortino NAO sao calculados sobre `resultado.equity_curve`
+    diretamente (ela tem 1 linha por BARRA de 5min, nao por dia --
+    `engine.metrics.sharpe_ratio`/`sortino_ratio` assumem 1 linha =
+    1 dia para a anualizacao por sqrt(252) ser correta; aplicar direto
+    inflaria/distorceria o numero). A equity e RE-AMOSTRADA para o
+    ULTIMO valor de cada dia calendario antes de calcular Sharpe/
+    Sortino -- max_drawdown usa a serie ORIGINAL (granularidade fina,
+    mais precisa para drawdown, que nao depende de anualizacao)."""
+    from engine.metrics import (
+        expectancy,
+        max_drawdown,
+        profit_factor,
+        sharpe_ratio,
+        sortino_ratio,
+        win_rate,
+        win_rate_ic95_wilson,
+    )
+    from engine.montecarlo import run_montecarlo
+    from engine.research_memory import registrar_experimento
+    from engine.strategy_state import CriteriosEstrategia, avaliar_estado
+
+    trades = resultado.trades
+    n_trades = int(len(trades))
+    wr = win_rate(trades)
+    acertos = int((trades["resultado_capital"] > 0).sum()) if not trades.empty else 0
+    ic95 = win_rate_ic95_wilson(acertos, n_trades)
+
+    equity_diaria = resultado.equity_curve.resample("D").last().dropna() if not resultado.equity_curve.empty else resultado.equity_curve
+
+    montecarlo_p5 = None
+    if not trades.empty:
+        mc = run_montecarlo(trades, resultado.capital_inicial)
+        montecarlo_p5 = mc.percentis_retorno()[5]
+
+    criterios = CriteriosEstrategia(
+        n_trades=n_trades,
+        win_rate=wr,
+        win_rate_ic95=ic95,
+        profit_factor=profit_factor(trades),
+        expectancy=expectancy(trades),
+        max_drawdown=max_drawdown(resultado.equity_curve),
+        sharpe=sharpe_ratio(trades, resultado.capital_inicial, equity_diaria),
+        sortino=sortino_ratio(trades, resultado.capital_inicial, equity_diaria),
+        montecarlo_retorno_p5=montecarlo_p5,
+        oos_degradou=None,
+        parametro_robusto=None,
+        look_ahead_confirmado_ausente=True,
+    )
+    avaliacao = avaliar_estado(criterios)
+
+    resumo = {
+        "estado_formal": avaliacao.estado.value,
+        "n_trades": n_trades,
+        "win_rate": wr,
+        "win_rate_ic95_wilson": list(ic95),
+        "profit_factor": criterios.profit_factor,
+        "expectancy_capital": criterios.expectancy,
+        "max_drawdown": criterios.max_drawdown,
+        "sharpe_ratio_anualizado": criterios.sharpe,
+        "sortino_ratio_anualizado": criterios.sortino,
+        "montecarlo_retorno_p5": montecarlo_p5,
+        "timeframe": "5min (intraday)",
+        "provenancia_status": resultado.provenancia.status.value,
+        "provenancia_fonte": resultado.provenancia.fonte,
+        "avisos_motor": list(resultado.avisos),
+        "nota_oos_sensibilidade": (
+            "oos_degradou e parametro_robusto NAO avaliados nesta execucao automatizada -- "
+            "requerem metodologia de split/sensibilidade que ainda nao existe para o horizonte "
+            "intraday (ver Fase 4 da missao). Consequencia: nunca promove alem de VALIDATION/"
+            "RESEARCH por este motivo, alem da regra de PROXY (ver engine/readiness.py)."
+        ),
+        "justificativa_avaliar_estado": list(avaliacao.justificativa),
+    }
+    if not trades.empty:
+        resumo["distribuicao_motivo_saida"] = trades["motivo_saida"].value_counts().to_dict()
+
+    periodo_txt = (
+        f"intraday 5min, {trades['data_entrada'].min()} a {trades['data_saida'].max()}"
+        if not trades.empty
+        else f"intraday 5min, sem trades no periodo disponivel ({resultado.equity_curve.index.min()} a {resultado.equity_curve.index.max()})"
+    )
+
+    return registrar_experimento(
+        hipotese=f"[Backtest intraday automatizado, engine/backtest_intraday.py] {hipotese}",
+        familia=f"{familia_nome}_intraday_5m",
+        parametros=resultado.parametros,
+        dataset_periodo=periodo_txt,
+        versao_codigo=_versao_codigo_atual(),
+        resultado_resumo=resumo,
+        estado=avaliacao.estado.value,
+        motivo_decisao="\n".join(avaliacao.justificativa),
+    )

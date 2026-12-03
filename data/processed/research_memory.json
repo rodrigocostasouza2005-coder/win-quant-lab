@@ -1,12 +1,4 @@
 {
-  "classificacao_fonte_dados": {
-    "status": "PROXY",
-    "descricao": "TODOS os registros abaixo (campo win=^BVSP em dataset_periodo) usam ^BVSP (Ibovespa a vista, yfinance) como substituto do contrato futuro WIN -- NAO e o contrato real. Nenhum numero foi alterado ou recalculado por causa desta marcacao; e so uma classificacao explicita e visivel, adicionada em 2026-11-30.",
-    "fonte_pesquisa": "docs/decisao_fonte_dados_win_2026-11-30.md",
-    "camada_de_codigo": "engine/data_provenance.py (classificar_fonte_win_atual() -- sempre retorna status=PROXY hoje)",
-    "nao_comparar_diretamente_com": "resultados futuros que usem dados reais do contrato WIN (mesma estrategia, fonte de preco diferente pode mudar o resultado)",
-    "data_classificacao": "2026-11-30"
-  },
   "registros": [
     {
       "id": 1,
@@ -321,6 +313,101 @@
       "estado": "VALIDATION_nao_promovida",
       "motivo_decisao": "Quinta familia avaliada formalmente via engine/strategy_state.py. Resultado: VALIDATION, mesmo status do breakout (nao REJECTED -- sem profit factor<=1 nem expectancy<=0 na amostra agregada, sem degradacao severa fora da amostra), mas tambem nao promovida: amostra pequena (31<50), profit factor sem margem suficiente (1.11, abaixo do limiar de 1.2), Monte Carlo com cauda negativa, e sensibilidade de parametro NAO robusta (variar o limiar de 10% pra 15% inverte o sinal do resultado de positivo pra claramente negativo). Achado atipico registrado sem suavizar: o periodo in-sample isolado foi perdedor (PF 0.89) enquanto o out-of-sample foi forte (PF 3.02) -- o oposto do padrao classico de overfitting, mas nao um sinal de robustez (amostra de 10 trades no out-of-sample e pequena demais pra confiar). Com esta, 5 familias tentadas: breakout (VALIDATION), mean_reversion (REJECTED), trend_following (RESEARCH), volatility_expansion (REJECTED), momentum_absoluto (VALIDATION). Nenhuma em PAPER_TRADING. Catalogo do Research Agent sem mais candidatas acionaveis (so ORB, bloqueado por falta de dado intraday real).",
       "data_registro": "2026-11-30T13:37:43.916525+00:00"
+    },
+    {
+      "id": 8,
+      "hipotese": "[Backtest intraday automatizado, engine/backtest_intraday.py] Rompimento de 20 barras de 5min (producao), mesma logica/parametros do backtest diario -- baseline, sem ajuste.",
+      "familia": "breakout_false_breakout_intraday_5m",
+      "parametros": {
+        "n_lookback_win": 20,
+        "periodo_atr": 14,
+        "multiplicador_atr": 2.0,
+        "max_barras_holding": 12,
+        "custo_pontos": 5.0,
+        "slippage_pontos": 2.0,
+        "risco_por_operacao": 0.01,
+        "razao_risco_retorno": null
+      },
+      "dataset_periodo": "intraday 5min, 2026-09-08T12:35:00-03:00 a 2026-09-10T10:30:00-03:00",
+      "versao_codigo": "623fb0e+alteracoes_nao_commitadas",
+      "resultado_resumo": {
+        "estado_formal": "RESEARCH",
+        "n_trades": 10,
+        "win_rate": 0.4,
+        "win_rate_ic95_wilson": [
+          0.16818032970623617,
+          0.6873262302663417
+        ],
+        "profit_factor": 0.819032201436454,
+        "expectancy_capital": -0.021165900101516526,
+        "max_drawdown": -8.611717851897997e-05,
+        "sharpe_ratio_anualizado": -2.759504527121219,
+        "sortino_ratio_anualizado": -0.5047284877432688,
+        "montecarlo_retorno_p5": -0.00013958930179514936,
+        "timeframe": "5min (intraday)",
+        "provenancia_status": "PROXY",
+        "provenancia_fonte": "yfinance (^BVSP, Ibovespa a vista) -- PROXY, NAO e o contrato futuro WIN. Ver docs/decisao_fonte_dados_win_2026-11-30.md.",
+        "avisos_motor": [],
+        "nota_oos_sensibilidade": "oos_degradou e parametro_robusto NAO avaliados nesta execucao automatizada -- requerem metodologia de split/sensibilidade que ainda nao existe para o horizonte intraday (ver Fase 4 da missao). Consequencia: nunca promove alem de VALIDATION/RESEARCH por este motivo, alem da regra de PROXY (ver engine/readiness.py).",
+        "justificativa_avaliar_estado": [
+          "RESEARCH: 10 trade(s) < minimo de 30 para qualquer leitura estatistica ter sentido -- estrategia permanece em pesquisa, nao avaliada alem disso."
+        ],
+        "distribuicao_motivo_saida": {
+          "stop": 6,
+          "tempo_maximo": 3,
+          "fechamento_pregao": 1
+        }
+      },
+      "estado": "RESEARCH",
+      "motivo_decisao": "RESEARCH: 10 trade(s) < minimo de 30 para qualquer leitura estatistica ter sentido -- estrategia permanece em pesquisa, nao avaliada alem disso.",
+      "data_registro": "2026-12-03T16:18:29.321699+00:00"
+    },
+    {
+      "id": 9,
+      "hipotese": "[Backtest intraday automatizado, engine/backtest_intraday.py] Momentum absoluto, janela=252 barras de 5min (producao, mesmo numero do backtest diario de 252 DIAS) -- baseline, sem ajuste. ACHADO: 252 barras de 5min equivale a ~3 pregoes, NAO 1 ano -- a hipotese original (momentum de longo prazo) nao e testada no sentido economico pretendido neste horizonte, so uma versao estruturalmente diferente (momentum de curtissimo prazo) por coincidencia de parametro.",
+      "familia": "momentum_absoluto_intraday_5m",
+      "parametros": {
+        "n_lookback_win": 20,
+        "periodo_atr": 14,
+        "multiplicador_atr": 2.0,
+        "max_barras_holding": 12,
+        "custo_pontos": 5.0,
+        "slippage_pontos": 2.0,
+        "risco_por_operacao": 0.01,
+        "razao_risco_retorno": null
+      },
+      "dataset_periodo": "intraday 5min, 2026-10-05T10:15:00-03:00 a 2026-11-27T10:45:00-03:00",
+      "versao_codigo": "623fb0e+alteracoes_nao_commitadas",
+      "resultado_resumo": {
+        "estado_formal": "RESEARCH",
+        "n_trades": 4,
+        "win_rate": 0.25,
+        "win_rate_ic95_wilson": [
+          0.045587260809700575,
+          0.6993581574175981
+        ],
+        "profit_factor": 0.014622972240277674,
+        "expectancy_capital": -0.47483576616257284,
+        "max_drawdown": -0.00028027657956001883,
+        "sharpe_ratio_anualizado": -3.3329033523979614,
+        "sortino_ratio_anualizado": -0.7417635520251604,
+        "montecarlo_retorno_p5": -0.00031021612988006383,
+        "timeframe": "5min (intraday)",
+        "provenancia_status": "PROXY",
+        "provenancia_fonte": "yfinance (^BVSP, Ibovespa a vista) -- PROXY, NAO e o contrato futuro WIN. Ver docs/decisao_fonte_dados_win_2026-11-30.md.",
+        "avisos_motor": [],
+        "nota_oos_sensibilidade": "oos_degradou e parametro_robusto NAO avaliados nesta execucao automatizada -- requerem metodologia de split/sensibilidade que ainda nao existe para o horizonte intraday (ver Fase 4 da missao). Consequencia: nunca promove alem de VALIDATION/RESEARCH por este motivo, alem da regra de PROXY (ver engine/readiness.py).",
+        "justificativa_avaliar_estado": [
+          "RESEARCH: 4 trade(s) < minimo de 30 para qualquer leitura estatistica ter sentido -- estrategia permanece em pesquisa, nao avaliada alem disso."
+        ],
+        "distribuicao_motivo_saida": {
+          "tempo_maximo": 2,
+          "stop": 2
+        }
+      },
+      "estado": "RESEARCH",
+      "motivo_decisao": "RESEARCH: 4 trade(s) < minimo de 30 para qualquer leitura estatistica ter sentido -- estrategia permanece em pesquisa, nao avaliada alem disso.",
+      "data_registro": "2026-12-03T16:18:59.350145+00:00"
     }
   ]
 }
