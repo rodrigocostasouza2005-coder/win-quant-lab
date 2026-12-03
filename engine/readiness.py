@@ -42,10 +42,26 @@ fora do escopo deste modulo).
 - `VALIDADA_EM_SIMULACAO`: `estado_formal` VALIDATION E os 6 criterios
   de promocao do Gate 3 estao TODOS explicitamente presentes E
   TODOS verdadeiros nos dados do proprio registro (nunca reconstruido
-  por suposicao). Nos dados reais deste projeto em 2026-12-03, NENHUMA
-  familia atinge isto ainda -- e o esperado dado o criterio rigoroso
-  (confirmado: nenhum registro tem os 6 campos simultaneamente
-  favoraveis), nao e um bug deste modulo.
+  por suposicao) **E a fonte de dados do WIN usada hoje nao e PROXY**
+  (ver regra inegociavel abaixo). Nos dados reais deste projeto em
+  2026-12-03, NENHUMA familia atinge isto ainda -- e o esperado dado o
+  criterio rigoroso (confirmado: nenhum registro tem os 6 campos
+  simultaneamente favoraveis), nao e um bug deste modulo.
+
+## REGRA INEGOCIAVEL (missao 2026-12-03, "CONSTRUIR O MOTOR DE
+BACKTESTING INTRADAY", secao 5): dados PROXY NUNCA validam o WIN
+
+Mesmo que uma familia algum dia passe os 6 criterios do Gate 3, ela
+NUNCA pode ser classificada `VALIDADA_EM_SIMULACAO` enquanto
+`engine.data_provenance.classificar_fonte_win_atual().status` nao for
+`REAL` ou `DELAYED`. Esta e uma verificacao GLOBAL (nao por registro
+individual) porque TODO dado do WIN usado neste projeto hoje -- diario
+OU intraday -- vem da MESMA fonte proxy (`^BVSP`, ver
+`engine/data_source.py` e `engine/backtest_intraday.py`); nao ha
+registro antigo com uma fonte "melhor" que outro. Quando isso disparar,
+a familia fica travada em `EM_VALIDACAO` (nunca `NAO_VALIDADA` --
+os criterios estatisticos SAO verdadeiros, so a origem do dado impede a
+classificacao plena), com a pendencia explicita documentada.
 
 ## O que este modulo NAO faz
 
@@ -66,6 +82,7 @@ from dataclasses import dataclass, field
 from enum import Enum
 
 from agents.research_agent import CATALOGO_FAMILIAS, FamiliaCandidata
+from engine.data_provenance import DataStatus, QuoteProvenance, classificar_fonte_win_atual
 from engine.strategy_state import (
     MAX_DRAWDOWN_LIMIAR_VALIDACAO,
     N_MINIMO_VALIDACAO,
@@ -162,7 +179,9 @@ def _extrair_gate3_do_registro(resumo: dict) -> dict[str, bool | None]:
     }
 
 
-def _classificar_experimento(familia: FamiliaCandidata, registro: dict | None) -> ProntidaoFamilia:
+def _classificar_experimento(
+    familia: FamiliaCandidata, registro: dict | None, *, proxy_bloqueia_validacao_plena: bool
+) -> ProntidaoFamilia:
     if familia.bloqueada:
         return ProntidaoFamilia(
             familia=familia.nome,
@@ -247,6 +266,18 @@ def _classificar_experimento(familia: FamiliaCandidata, registro: dict | None) -
     valores_gate3 = [gate3.get(chave) for chave in _CHAVES_GATE3]
     todos_confirmados_true = all(v is True for v in valores_gate3)
 
+    if todos_confirmados_true and proxy_bloqueia_validacao_plena:
+        return ProntidaoFamilia(
+            classificacao=ClassificacaoProntidao.EM_VALIDACAO,
+            pendencias=[
+                "Todos os 6 criterios estatisticos do Gate 3 passam, MAS a fonte de dados do WIN "
+                "usada hoje e PROXY (^BVSP, nao o contrato futuro real) -- dados PROXY NUNCA "
+                "classificam uma familia como VALIDADA_EM_SIMULACAO para o WIN (regra inegociavel, "
+                "missao 2026-12-03). Travada em EM_VALIDACAO mesmo com evidencia estatistica completa."
+            ],
+            **comuns,
+        )
+
     if todos_confirmados_true:
         return ProntidaoFamilia(
             classificacao=ClassificacaoProntidao.VALIDADA_EM_SIMULACAO,
@@ -269,19 +300,31 @@ def _classificar_experimento(familia: FamiliaCandidata, registro: dict | None) -
 def avaliar_prontidao_todas_familias(
     catalogo: list[FamiliaCandidata] | None = None,
     experimentos: list[dict] | None = None,
+    *,
+    provenancia_win: QuoteProvenance | None = None,
 ) -> list[ProntidaoFamilia]:
     """Classifica TODAS as familias do catalogo (`agents.research_agent.CATALOGO_FAMILIAS`
     por default) nas 4 classificacoes de prontidao, deduplicando
     experimentos por familia pelo MAIOR id (mesma logica de
     `agents.research_agent.diagnosticar_catalogo`, documentada ali --
     nao duplicada aqui, so espelhada porque este modulo nao importa
-    funcao privada de outro modulo)."""
+    funcao privada de outro modulo).
+
+    `provenancia_win`: injetavel para teste; default `None` chama
+    `engine.data_provenance.classificar_fonte_win_atual()` (hoje sempre
+    PROXY) -- usado para aplicar a REGRA INEGOCIAVEL (ver docstring do
+    modulo): PROXY nunca produz VALIDADA_EM_SIMULACAO, mesmo passando
+    todos os criterios estatisticos."""
     if catalogo is None:
         catalogo = CATALOGO_FAMILIAS
     if experimentos is None:
         from engine.research_memory import consultar_experimentos
 
         experimentos = consultar_experimentos()
+    if provenancia_win is None:
+        provenancia_win = classificar_fonte_win_atual()
+
+    proxy_bloqueia = provenancia_win.status not in (DataStatus.REAL, DataStatus.DELAYED)
 
     mais_recente_por_familia: dict[str, dict] = {}
     for exp in experimentos:
@@ -293,6 +336,8 @@ def avaliar_prontidao_todas_familias(
             mais_recente_por_familia[nome_familia] = exp
 
     return [
-        _classificar_experimento(familia, mais_recente_por_familia.get(familia.nome))
+        _classificar_experimento(
+            familia, mais_recente_por_familia.get(familia.nome), proxy_bloqueia_validacao_plena=proxy_bloqueia
+        )
         for familia in catalogo
     ]
