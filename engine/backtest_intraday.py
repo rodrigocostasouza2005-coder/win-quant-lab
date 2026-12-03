@@ -181,6 +181,66 @@ def _calcular_contexto_por_dia(
     return resultado
 
 
+def avaliar_saida_com_correcoes(
+    posicao: PosicaoAberta,
+    barra_atual,
+    *,
+    max_barras_holding: int,
+    preco_alvo_atual: float | None,
+    ultima_barra_do_dia: bool,
+) -> tuple[dict | None, bool]:
+    """Isola EXATAMENTE a regra de saida usada pelo loop principal de
+    `run_backtest_intraday` (stop via `avaliar_saida`, alvo opcional,
+    ambiguidade stop-vs-alvo na mesma barra, fechamento de pregao,
+    gap-aware stop fill) numa funcao pura e reutilizavel -- extraida
+    SEM MUDAR COMPORTAMENTO (missao 2026-12-03, "MONTE CARLO BAR-A-BAR
+    V3": a especificacao exige que a simulacao contrafactual use a
+    MESMA regra de saida do motor real, nunca uma 2a implementacao
+    divergente). Validado por regressao: a suite de testes existente
+    de `tests/test_backtest_intraday.py` passa identica antes/depois
+    desta extracao.
+
+    Retorna `(resultado_saida, ambiguo_mesma_barra)`:
+      - `resultado_saida`: `None` se a posicao continua aberta, ou um
+        dict com `preco_saida`, `motivo`, `gap_no_stop` se deve fechar
+        nesta barra.
+      - `ambiguo_mesma_barra`: `True` so no caso stop-vs-alvo na mesma
+        barra (ver docstring do modulo)."""
+    resultado_saida = avaliar_saida(posicao, barra_atual, max_barras_holding=max_barras_holding)
+
+    ambiguo_mesma_barra = False
+    if preco_alvo_atual is not None:
+        if posicao.direcao == 1:
+            alvo_atingido = float(barra_atual["High"]) >= preco_alvo_atual
+        else:
+            alvo_atingido = float(barra_atual["Low"]) <= preco_alvo_atual
+        stop_atingido_mesma_barra = resultado_saida is not None and resultado_saida["motivo"] == "stop"
+        if alvo_atingido and stop_atingido_mesma_barra:
+            ambiguo_mesma_barra = True
+        elif alvo_atingido and resultado_saida is None:
+            resultado_saida = {"preco_saida": preco_alvo_atual, "motivo": "alvo"}
+        elif alvo_atingido and resultado_saida is not None and resultado_saida["motivo"] == "tempo_maximo":
+            resultado_saida = {"preco_saida": preco_alvo_atual, "motivo": "alvo"}
+
+    fechar_por_pregao = resultado_saida is None and ultima_barra_do_dia
+    if fechar_por_pregao:
+        resultado_saida = {"preco_saida": float(barra_atual["Close"]), "motivo": "fechamento_pregao"}
+
+    if resultado_saida is not None:
+        preco_saida = resultado_saida["preco_saida"]
+        gap_no_stop = False
+        if resultado_saida["motivo"] == "stop":
+            abertura = float(barra_atual["Open"])
+            gap_contra_compra = posicao.direcao == 1 and abertura < posicao.nivel_stop
+            gap_contra_venda = posicao.direcao == -1 and abertura > posicao.nivel_stop
+            if gap_contra_compra or gap_contra_venda:
+                preco_saida = abertura
+                gap_no_stop = True
+        resultado_saida = {**resultado_saida, "preco_saida": preco_saida, "gap_no_stop": gap_no_stop}
+
+    return resultado_saida, ambiguo_mesma_barra
+
+
 def run_backtest_intraday(
     df_win: pd.DataFrame,
     estrategia_win: EstrategiaSinal,
@@ -265,55 +325,17 @@ def run_backtest_intraday(
 
         # --- gestao de posicao aberta (SEMPRE antes de considerar novo sinal) ---
         if posicao is not None:
-            # avaliar_saida() e SEMPRE chamada exatamente 1x por barra
-            # avaliada (mesmo quando ha alvo configurado) -- ela
-            # incrementa `posicao.barras_desde_entrada` como efeito
-            # colateral; chama-la condicionalmente ou mais de 1x por
-            # barra corromperia essa contagem.
-            resultado_saida = avaliar_saida(posicao, barra_atual, max_barras_holding=max_barras_holding)
-
-            ambiguo_mesma_barra = False
-            if preco_alvo_atual is not None:
-                if posicao.direcao == 1:
-                    alvo_atingido = float(barra_atual["High"]) >= preco_alvo_atual
-                else:
-                    alvo_atingido = float(barra_atual["Low"]) <= preco_alvo_atual
-                stop_atingido_mesma_barra = resultado_saida is not None and resultado_saida["motivo"] == "stop"
-                if alvo_atingido and stop_atingido_mesma_barra:
-                    # stop E alvo atingiveis na MESMA barra -- OHLC
-                    # agregado nao revela a ordem real; convencao
-                    # conservadora: assume-se o STOP primeiro (pior
-                    # cenario), nunca inventada uma sequencia de precos.
-                    # `resultado_saida` fica como estava (motivo="stop"),
-                    # so marca a ambiguidade para transparencia.
-                    ambiguo_mesma_barra = True
-                elif alvo_atingido and resultado_saida is None:
-                    # alvo atingido e nem stop nem tempo_maximo dispararam
-                    # nesta barra -- unico caso sem ambiguidade real.
-                    resultado_saida = {"preco_saida": preco_alvo_atual, "motivo": "alvo"}
-                elif alvo_atingido and resultado_saida is not None and resultado_saida["motivo"] == "tempo_maximo":
-                    # coincidencia alvo + tempo_maximo (NAO e a ambiguidade
-                    # estrategica pedida pela missao, que e so stop-vs-alvo) --
-                    # o alvo e um gatilho mais especifico que o fallback
-                    # generico de tempo maximo, entao prevalece. Documentado,
-                    # nao e uma sequencia de precos inventada (so uma
-                    # prioridade entre 2 motivos de saida validos).
-                    resultado_saida = {"preco_saida": preco_alvo_atual, "motivo": "alvo"}
-
-            fechar_por_pregao = resultado_saida is None and ultima_barra_do_dia
-            if fechar_por_pregao:
-                resultado_saida = {"preco_saida": float(barra_atual["Close"]), "motivo": "fechamento_pregao"}
+            resultado_saida, ambiguo_mesma_barra = avaliar_saida_com_correcoes(
+                posicao,
+                barra_atual,
+                max_barras_holding=max_barras_holding,
+                preco_alvo_atual=preco_alvo_atual,
+                ultima_barra_do_dia=ultima_barra_do_dia,
+            )
 
             if resultado_saida is not None:
                 preco_saida = resultado_saida["preco_saida"]
-                gap_no_stop = False
-                if resultado_saida["motivo"] == "stop":
-                    abertura = float(barra_atual["Open"])
-                    gap_contra_compra = posicao.direcao == 1 and abertura < posicao.nivel_stop
-                    gap_contra_venda = posicao.direcao == -1 and abertura > posicao.nivel_stop
-                    if gap_contra_compra or gap_contra_venda:
-                        preco_saida = abertura
-                        gap_no_stop = True
+                gap_no_stop = resultado_saida["gap_no_stop"]
 
                 fechamento = simular_fechamento(
                     preco_entrada=posicao.preco_entrada,
