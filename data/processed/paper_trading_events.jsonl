@@ -511,3 +511,4 @@
 {"timestamp": "2026-12-04T15:50:27.719323+00:00", "tipo": "analise_agente_win", "detalhe": "sem rompimento valido", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68", "setup": "nenhum"}
 {"timestamp": "2026-12-04T15:55:08.058781+00:00", "tipo": "erro_dados", "detalhe": "yfinance nao retornou dados intraday para ticker=^BVSP (nome=win, interval=5m, periodo=60d)", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
 {"timestamp": "2026-12-04T16:00:05.901519+00:00", "tipo": "erro_dados", "detalhe": "yfinance nao retornou dados intraday para ticker=^BVSP (nome=win, interval=5m, periodo=60d)", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
+{"timestamp": "2026-12-04T16:05:06.776255+00:00", "tipo": "erro_dados", "detalhe": "yfinance nao retornou dados intraday para ticker=^BVSP (nome=win, interval=5m, periodo=60d)", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
