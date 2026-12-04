@@ -629,3 +629,40 @@ def _aplicar_tema_plotly(fig, altura: int) -> None:
         yaxis=dict(gridcolor=BORDER, zerolinecolor=BORDER),
         showlegend=False,
     )
+
+
+# Classificacao de amostra do Monte Carlo bar-a-barra
+# (engine.montecarlo_intraday.{NAO_AVALIAVEL,EXPLORATORIO,MAIS_CONSISTENTE},
+# missao 2026-12-03) -- cores deliberadamente DIFERENTES do badge de
+# prontidao: aqui NAO_AVALIAVEL e neutro/dim (nao e reprovacao, so "sem
+# base suficiente"), EXPLORATORIO e ambar (minimo exploratorio, nunca
+# tratado como robusto), MAIS_CONSISTENTE e azul/info (NUNCA verde --
+# verde sugeriria "validado", e este modulo nunca produz prova
+# estatistica, so uma leitura mais consistente).
+_MC_CLASSIFICACAO_BADGE = {
+    "NAO_AVALIAVEL": ("ql-badge-dim", "NAO AVALIAVEL"),
+    "EXPLORATORIO": ("ql-badge-warn", "EXPLORATORIO"),
+    "MAIS_CONSISTENTE": ("ql-badge-info", "MAIS CONSISTENTE (nao e prova)"),
+}
+
+
+def badge_classificacao_montecarlo(classificacao: str) -> str:
+    classe, label = _MC_CLASSIFICACAO_BADGE.get(classificacao, ("ql-badge-dim", classificacao))
+    return f'<span class="ql-badge {classe}"><span class="dot"></span>{label}</span>'
+
+
+def render_histograma_contrafactual(valores: list[float], *, cor: str = INFO, altura: int = 220, n_bins: int = 12) -> None:
+    """Histograma dos resultados CONTRAFACTUAIS (resultado_capital de
+    cada dia doador traduzido) -- reusa `render_bar_chart` (mesmo tema
+    visual), construindo os bins aqui porque a distribuicao e um
+    array de valores continuos, nao uma serie indexada por categoria
+    como os outros graficos do projeto."""
+    if not valores:
+        st.caption("Sem trajetorias contrafactuais para exibir (amostra NAO_AVALIAVEL).")
+        return
+    import numpy as _np
+
+    contagens, bordas = _np.histogram(valores, bins=n_bins)
+    rotulos = [f"{bordas[i]:.2f}" for i in range(len(contagens))]
+    serie = pd.Series(contagens, index=rotulos)
+    render_bar_chart(serie, cor=cor, altura=altura)

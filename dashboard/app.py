@@ -6,13 +6,17 @@ MT5. O WIN exibido aqui usa ^BVSP como PROXY TEMPORARIO (ver README.md,
 `engine/data_provenance.py` e `agents/win_agent.py`). Todo numero de
 "capital"/"equity"/"P&L" neste dashboard e ficticio.
 
-3 abas (reformulacao visual 2026-12-01, design system compartilhado em
+4 abas (reformulacao visual 2026-12-01, design system compartilhado em
 `dashboard/theme.py` -- ver docstring daquele modulo pro motivo):
   1. Modo Sombra Diario + Backtest (V1, sem mudanca de comportamento).
   2. Paper Trading Intraday (missao 2026-11-30,
      `docs/auditoria_paper_trading_intraday_2026-11-30.md`) -- simulacao
      continua durante o pregao, ver `engine/paper_trading_engine.py`.
   3. LIVE QUANT DESK (`dashboard/live_quant_desk.py`).
+  4. Monte Carlo Intraday (missao 2026-12-03, especificacao v3) --
+     ferramenta de pesquisa sobre `engine/montecarlo_intraday.py`,
+     SEM recalcular nada (so chama a funcao do modulo e exibe o
+     resultado -- ver docstring da secao abaixo).
 
 Rodar com: streamlit run dashboard/app.py
 """
@@ -106,8 +110,8 @@ theme.render_sidebar(
     diagnostico=_diagnostico_global,
 )
 
-aba_sombra, aba_paper_trading, aba_live_desk = st.tabs(
-    ["Modo Sombra Diario + Backtest", "Paper Trading Intraday", "LIVE QUANT DESK"]
+aba_sombra, aba_paper_trading, aba_live_desk, aba_montecarlo = st.tabs(
+    ["Modo Sombra Diario + Backtest", "Paper Trading Intraday", "LIVE QUANT DESK", "MONTE CARLO INTRADAY"]
 )
 
 with aba_sombra:
@@ -539,3 +543,198 @@ with aba_live_desk:
         provenancia=_provenancia_global,
         catalogo_familias=CATALOGO_FAMILIAS,
     )
+
+
+with aba_montecarlo:
+    from datetime import datetime, timezone
+
+    from agents.strategy import EstrategiaBreakoutFalseBreakout, EstrategiaMomentumAbsoluto
+    from engine.backtest_intraday import _calcular_contexto_por_dia, MERCADOS_GLOBAIS, run_backtest_intraday
+    from engine.data_loader import TICKERS, load_all
+    from engine.intraday_data_source import INTERVAL_PADRAO, PERIODO_PADRAO, YFinanceIntradaySource
+    from engine.montecarlo_intraday import (
+        CriteriosComparabilidade,
+        executar_montecarlo_bar_a_barra_com_sensibilidade,
+    )
+
+    VERSAO_METODOLOGICA_MC = "v3 (aprovada 2026-12-03)"
+
+    theme.render_header("MONTE CARLO INTRADAY", estado_pt=_estado_pt_global, provenancia=_provenancia_global, saude=_saude_global)
+
+    st.caption(
+        "Ferramenta de PESQUISA, nao de execucao -- investiga se um trade individual tem respaldo em "
+        "trajetorias de preco REAIS de outros dias (nunca sinteticas). Nao altera estrategia, parametros, "
+        "paper trading ou gestao de risco. Ver engine/montecarlo_intraday.py para a especificacao completa."
+    )
+
+    @st.cache_data(ttl=300, show_spinner="Carregando dado intraday + rodando backtest (cache de 5min)...")
+    def _carregar_backtests_para_mc():
+        src = YFinanceIntradaySource()
+        df_win = src.load_intraday("win", TICKERS["win"], interval=INTERVAL_PADRAO, periodo=PERIODO_PADRAO)
+        dados_macro = {nome: df for nome, df in load_all().items() if nome in MERCADOS_GLOBAIS}
+        dias_presentes = sorted({ts.normalize() for ts in df_win.index})
+        contexto_por_dia = _calcular_contexto_por_dia(dados_macro, dias_presentes)
+
+        resultado_breakout = run_backtest_intraday(df_win, EstrategiaBreakoutFalseBreakout(n_lookback=20, exigir_volume=False))
+        resultado_momentum = run_backtest_intraday(df_win, EstrategiaMomentumAbsoluto(janela=252, limiar=0.10))
+        return df_win, contexto_por_dia, resultado_breakout, resultado_momentum
+
+    try:
+        df_win_mc, contexto_por_dia_mc, resultado_breakout_mc, resultado_momentum_mc = _carregar_backtests_para_mc()
+    except Exception as exc:  # noqa: BLE001 -- fonte de dado e externa (yfinance), falha nunca derruba o dashboard
+        st.error(f"Nao foi possivel carregar dado intraday para o Monte Carlo: {exc}")
+        st.stop()
+
+    trades_por_familia = {
+        "breakout_false_breakout_intraday_5m": resultado_breakout_mc.trades,
+        "momentum_absoluto_intraday_5m": resultado_momentum_mc.trades,
+    }
+
+    with theme.panel("Selecionar trade avaliado", nivel=1):
+        col_familia, col_trade = st.columns(2)
+        with col_familia:
+            familia_escolhida = st.selectbox("Familia / estrategia", list(trades_por_familia.keys()))
+        trades_disponiveis = trades_por_familia[familia_escolhida]
+        if trades_disponiveis.empty:
+            st.warning(f"Nenhum trade real registrado para '{familia_escolhida}' no periodo intraday disponivel.")
+            st.stop()
+        with col_trade:
+            opcoes_trade = [
+                f"#{i} -- {row['data_entrada']} ({row['direcao']}, {row['motivo_saida']})"
+                for i, row in trades_disponiveis.iterrows()
+            ]
+            indice_escolhido = st.selectbox("Trade real", range(len(opcoes_trade)), format_func=lambda i: opcoes_trade[i])
+        trade = trades_disponiveis.iloc[indice_escolhido]
+
+    with st.expander("Filtros de comparabilidade (heuristicos -- ver engine/montecarlo_intraday.py)", expanded=False):
+        c1, c2, c3 = st.columns(3)
+        with c1:
+            tol_horario = st.slider("Tolerancia horario (barras de 5min)", 0, 6, 1)
+            tol_vol = st.slider("Tolerancia de volatilidade (razao)", 0.1, 2.0, 0.5, step=0.1)
+        with c2:
+            tol_barras_restantes = st.slider("Tolerancia barras restantes", 1, 40, 12)
+            exigir_regime = st.checkbox("Exigir mesmo regime (risk-on/off)", value=True)
+        with c3:
+            exigir_alinhamento = st.checkbox("Exigir mesmo alinhamento direcional", value=True)
+        criterios_mc = CriteriosComparabilidade(
+            tolerancia_horario_barras=tol_horario, tolerancia_volatilidade_razao=tol_vol,
+            tolerancia_barras_restantes=tol_barras_restantes, exigir_mesmo_regime=exigir_regime,
+            exigir_mesmo_alinhamento_direcional=exigir_alinhamento,
+        )
+        st.caption(
+            "Afrouxar estes filtros AUMENTA N, mas tambem aumenta o risco de comparar dias nao-comparaveis "
+            "de verdade -- a classificacao (NAO_AVALIAVEL/EXPLORATORIO/MAIS_CONSISTENTE) nao muda de "
+            "significado so porque N subiu. Ver docs da missao para a justificativa de cada tolerancia padrao."
+        )
+
+    timestamp_avaliacao = datetime.now(timezone.utc)
+    ts_entrada = pd.Timestamp(trade["data_entrada"])
+    direcao_num = 1 if trade["direcao"] == "compra" else -1
+
+    par_mc = executar_montecarlo_bar_a_barra_com_sensibilidade(
+        df_win_mc, dia_entrada=ts_entrada, horario_entrada=ts_entrada.time(),
+        preco_entrada=float(trade["preco_entrada"]), direcao=direcao_num, nivel_stop=float(trade["nivel_stop"]),
+        tamanho_fracao_capital=float(trade["tamanho_fracao_capital"]), resultado_capital_real=float(trade["resultado_capital"]),
+        motivo_saida_real=trade["motivo_saida"], contexto_por_dia=contexto_por_dia_mc, criterios=criterios_mc,
+    )
+    principal = par_mc.principal_aditiva
+    sensibilidade = par_mc.sensibilidade_multiplicativa
+
+    # ---------- NIVEL 1: resultado da avaliacao ----------
+    with theme.panel("Resultado da avaliacao (metodologia ADITIVA -- principal)", badge_html=theme.badge_classificacao_montecarlo(principal.classificacao_amostra) + " ", nivel=1):
+        theme.stat_grid(
+            [
+                (str(principal.n_dias_comparaveis), "N dias doadores", ""),
+                (
+                    theme.formatar_pct(principal.probabilidade_resultado_positivo) if principal.probabilidade_resultado_positivo is not None else "n/d",
+                    "Probabilidade historica condicional", "",
+                ),
+                (
+                    f"[{principal.intervalo_confianca_clopper_pearson[0]:.1%}, {principal.intervalo_confianca_clopper_pearson[1]:.1%}]"
+                    if principal.intervalo_confianca_clopper_pearson else "n/d",
+                    "IC 95% (Clopper-Pearson)", "",
+                ),
+                (
+                    theme.formatar_pct(principal.percentil_representatividade) if principal.percentil_representatividade is not None else "n/d",
+                    "Percentil do resultado real", "",
+                ),
+            ],
+            grande=True,
+        )
+        if principal.ressalva_intervalo_confianca:
+            st.warning(principal.ressalva_intervalo_confianca)
+        for aviso in principal.avisos:
+            st.caption(f"Nota: {aviso}")
+
+    # ---------- NIVEL 2: resultado real observado vs. distribuicao ----------
+    with theme.panel("Resultado real observado (separado da probabilidade historica)"):
+        rc1, rc2, rc3 = st.columns(3)
+        with rc1:
+            st.metric("Motivo de saida (real)", principal.resultado_real_observado["motivo_saida"])
+        with rc2:
+            st.metric("Resultado (real)", theme.formatar_moeda(principal.resultado_real_observado["resultado_capital"], signed=True))
+        with rc3:
+            st.metric("Direcao", trade["direcao"])
+
+        if principal.distribuicao_motivo_saida:
+            st.caption("Distribuicao de motivos de saida entre as trajetorias contrafactuais:")
+            st.json(principal.distribuicao_motivo_saida)
+            valores_contrafactuais = [d.resultado_capital_contrafactual for d in principal.dias_doadores_utilizados if d.resultado_capital_contrafactual is not None]
+            theme.render_histograma_contrafactual(valores_contrafactuais, cor=theme.GOOD)
+        else:
+            st.caption("Amostra insuficiente para distribuicao de resultados contrafactuais.")
+
+    # ---------- NIVEL 2: aditiva vs. multiplicativa ----------
+    with theme.panel("Comparacao: aditiva (principal) vs. multiplicativa (sensibilidade secundaria)"):
+        comp1, comp2 = st.columns(2)
+        with comp1:
+            st.markdown("**ADITIVA** -- preserva pontos absolutos (metodologia oficial)")
+            theme.stat_grid(
+                [
+                    (str(principal.n_dias_comparaveis), "N", ""),
+                    (theme.formatar_pct(principal.probabilidade_resultado_positivo) if principal.probabilidade_resultado_positivo is not None else "n/d", "Prob.", ""),
+                ],
+            )
+        with comp2:
+            st.markdown("**MULTIPLICATIVA** -- escala proporcional (sensibilidade, NUNCA o numero principal)")
+            theme.stat_grid(
+                [
+                    (str(sensibilidade.n_dias_comparaveis), "N", ""),
+                    (theme.formatar_pct(sensibilidade.probabilidade_resultado_positivo) if sensibilidade.probabilidade_resultado_positivo is not None else "n/d", "Prob.", ""),
+                ],
+            )
+        st.caption(
+            "Os 2 numeros NUNCA sao combinados. Divergencia grande entre eles sinaliza que a conclusao "
+            "depende da premissa de traducao de preco escolhida -- tratar com cautela adicional nesse caso."
+        )
+
+    # ---------- NIVEL 3: rastreabilidade ----------
+    with st.expander("Rastreabilidade desta avaliacao", expanded=False):
+        st.json(
+            {
+                "ativo": "WIN (proxy ^BVSP)",
+                "familia": familia_escolhida,
+                "data_operacao": str(ts_entrada.date()),
+                "horario_entrada": str(ts_entrada.time()),
+                "resultado_real": principal.resultado_real_observado,
+                "transformacao_principal": "aditiva",
+                "n_dias_doadores": principal.n_dias_comparaveis,
+                "dias_doadores": [d.data for d in principal.dias_doadores_utilizados],
+                "versao_metodologica": VERSAO_METODOLOGICA_MC,
+                "timestamp_avaliacao_utc": timestamp_avaliacao.isoformat(),
+            }
+        )
+        st.caption(
+            "Esta avaliacao NAO e persistida entre sessoes (recalculada a cada selecao, cache de 5min so "
+            "para o backtest/dado intraday) -- o projeto ainda nao tem infraestrutura de historico de "
+            "avaliacoes de Monte Carlo; criar isso seria persistencia nova, fora do escopo autorizado "
+            "desta missao."
+        )
+
+    if principal.concentracao_temporal:
+        with st.expander("Concentracao temporal dos dias doadores", expanded=False):
+            st.json(principal.concentracao_temporal)
+            st.caption(
+                "Mesmo com N nominal suficiente, doadores concentrados numa janela curta de calendario "
+                "NAO sao observacoes verdadeiramente independentes -- ver docs da auditoria estatistica."
+            )
