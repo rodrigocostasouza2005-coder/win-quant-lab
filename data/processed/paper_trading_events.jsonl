@@ -934,3 +934,8 @@
 {"timestamp": "2026-12-08T19:20:08.615108+00:00", "tipo": "atualizacao_mercado", "detalhe": "novo candle WIN intraday em 2026-12-08T16:05:00-03:00", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
 {"timestamp": "2026-12-08T19:20:09.634498+00:00", "tipo": "contexto_atualizado", "detalhe": "Contexto global: risk-off (confianca=0.80)", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
 {"timestamp": "2026-12-08T19:20:09.637889+00:00", "tipo": "analise_agente_win", "detalhe": "sem rompimento valido", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68", "setup": "nenhum"}
+{"timestamp": "2026-12-08T19:30:03.855669+00:00", "tipo": "lock_obsoleto_sobrescrito", "detalhe": "lock com 300s de idade -- assumido como processo morto"}
+{"timestamp": "2026-12-08T19:35:04.793524+00:00", "tipo": "lock_obsoleto_sobrescrito", "detalhe": "lock com 301s de idade -- assumido como processo morto"}
+{"timestamp": "2026-12-08T19:35:06.085278+00:00", "tipo": "gap_de_candles_detectado", "detalhe": "3 candles novos desde o ultimo tick (provavel atraso do agendador) -- gestao de posicao reprocessa todos em ordem; avaliacao de NOVA entrada considera so o mais recente.", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
+{"timestamp": "2026-12-08T19:35:06.086058+00:00", "tipo": "atualizacao_mercado", "detalhe": "novo candle WIN intraday em 2026-12-08T16:20:00-03:00", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
+{"timestamp": "2026-12-08T19:35:06.087597+00:00", "tipo": "analise_agente_win", "detalhe": "sem rompimento valido", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68", "setup": "nenhum"}
