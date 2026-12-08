@@ -94,13 +94,13 @@
     "ticker": "^BVSP",
     "data_referencia": "2026-12-08",
     "trend": "baixa",
-    "momentum_valor": -0.8287374280290138,
+    "momentum_valor": -0.9485777917249916,
     "momentum_categoria": "baixa",
     "vol_regime": "alta",
-    "vol_percentil": 0.9900793650793651,
+    "vol_percentil": 0.9603174603174603,
     "anomaly_flag": false,
-    "anomaly_zscore": 1.1154994860169105,
-    "strength": -1.9551087301767092
+    "anomaly_zscore": 0.4422760293654412,
+    "strength": -2.0735243427714223
   },
   "estado_risco": {
     "perdas_consecutivas": 2,
