@@ -2,7 +2,7 @@
   "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68",
   "sessao_ativa": true,
   "pausar_novas_entradas": false,
-  "ultimo_erro": null,
+  "ultimo_erro": "falha ao obter dado intraday: yfinance nao retornou dados intraday para ticker=^BVSP (nome=win, interval=5m, periodo=60d)",
   "capital_inicial": 10000.0,
   "capital_atual": 9999.395413899752,
   "capital_dia_inicio": 9999.395413899752,
@@ -111,5 +111,5 @@
   },
   "barras_cooldown_restantes": 0,
   "n_trades_sessao": 2,
-  "status_exibicao": "RUNNING"
+  "status_exibicao": "ERROR"
 }
