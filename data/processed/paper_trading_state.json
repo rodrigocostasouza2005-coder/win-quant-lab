@@ -8,8 +8,8 @@
   "capital_dia_inicio": 9999.395413899752,
   "data_sessao_dia": "2026-12-10",
   "posicao_aberta": null,
-  "ultimo_candle_processado": "2026-12-10T11:10:00-03:00",
-  "ultima_atualizacao_contexto": "2026-12-10T14:05:08.909174+00:00",
+  "ultimo_candle_processado": "2026-12-10T11:20:00-03:00",
+  "ultima_atualizacao_contexto": "2026-12-10T14:35:16.545974+00:00",
   "contexto_cache": {
     "risk_appetite": "risk-off",
     "confidence": 0.8,
@@ -94,13 +94,13 @@
     "ticker": "^BVSP",
     "data_referencia": "2026-12-10",
     "trend": "baixa",
-    "momentum_valor": -0.34287216960825484,
+    "momentum_valor": -0.0720350877854048,
     "momentum_categoria": "neutro",
     "vol_regime": "alta",
-    "vol_percentil": 0.9107142857142857,
+    "vol_percentil": 0.7579365079365079,
     "anomaly_flag": false,
-    "anomaly_zscore": -0.3015597681757723,
-    "strength": -0.8224655508912468
+    "anomaly_zscore": 0.3411311154392481,
+    "strength": -1.1570392088735746
   },
   "estado_risco": {
     "perdas_consecutivas": 2,
