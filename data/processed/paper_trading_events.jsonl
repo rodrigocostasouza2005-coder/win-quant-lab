@@ -1248,3 +1248,4 @@
 {"timestamp": "2026-12-10T18:15:17.940811+00:00", "tipo": "analise_agente_win", "detalhe": "sem rompimento valido", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68", "setup": "nenhum"}
 {"timestamp": "2026-12-10T18:20:08.708288+00:00", "tipo": "atualizacao_mercado", "detalhe": "novo candle WIN intraday em 2026-12-10T15:05:00-03:00", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
 {"timestamp": "2026-12-10T18:20:08.710964+00:00", "tipo": "analise_agente_win", "detalhe": "sem rompimento valido", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68", "setup": "nenhum"}
+{"timestamp": "2026-12-10T18:25:06.202395+00:00", "tipo": "erro_dados", "detalhe": "yfinance nao retornou dados intraday para ticker=^BVSP (nome=win, interval=5m, periodo=60d)", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
