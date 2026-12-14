@@ -1346,3 +1346,5 @@
 {"timestamp": "2026-12-14T15:30:11.449347+00:00", "tipo": "analise_agente_win", "detalhe": "sem rompimento valido", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68", "setup": "nenhum"}
 {"timestamp": "2026-12-14T15:35:42.232864+00:00", "tipo": "atualizacao_mercado", "detalhe": "novo candle WIN intraday em 2026-12-14T12:20:00-03:00", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
 {"timestamp": "2026-12-14T15:35:42.235876+00:00", "tipo": "analise_agente_win", "detalhe": "sem rompimento valido", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68", "setup": "nenhum"}
+{"timestamp": "2026-12-14T15:40:23.427108+00:00", "tipo": "atualizacao_mercado", "detalhe": "novo candle WIN intraday em 2026-12-14T12:25:00-03:00", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
+{"timestamp": "2026-12-14T15:40:23.429363+00:00", "tipo": "analise_agente_win", "detalhe": "sem rompimento valido", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68", "setup": "nenhum"}
