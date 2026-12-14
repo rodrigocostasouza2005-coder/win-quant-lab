@@ -17,9 +17,11 @@
 # no Streamlit, ou `python -c "from engine.paper_trading_engine import encerrar_sessao; encerrar_sessao()"`
 # a qualquer momento).
 
+# -WindowStyle Hidden evita que uma janela de console pipoque na tela a
+# cada tick (a cada 5min, 10h-17h, seg-sex -- sem isso, ate 84x/dia).
 $action = New-ScheduledTaskAction `
     -Execute "C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe" `
-    -Argument "-NoProfile -ExecutionPolicy Bypass -File `"C:\Users\Dell\Projects\win-quant-lab\scripts\tick_e_sincronizar.ps1`"" `
+    -Argument "-NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File `"C:\Users\Dell\Projects\win-quant-lab\scripts\tick_e_sincronizar.ps1`"" `
     -WorkingDirectory "C:\Users\Dell\Projects\win-quant-lab"
 
 $trigger = New-ScheduledTaskTrigger -Weekly -DaysOfWeek Monday,Tuesday,Wednesday,Thursday,Friday -At 10:00

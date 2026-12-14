@@ -3,8 +3,9 @@
 # (1 ciclo de leitura/decisao/log) de segunda a sexta, 18h30.
 # Ver docs/fase7_scheduler_2026-11-29.md para kill switch e detalhes.
 
+# pythonw.exe (nao python.exe) para nao pipocar janela de console na tela.
 $action = New-ScheduledTaskAction `
-    -Execute "C:\Users\Dell\AppData\Local\Programs\Python\Python314\python.exe" `
+    -Execute "C:\Users\Dell\AppData\Local\Programs\Python\Python314\pythonw.exe" `
     -Argument "-m engine.scheduler" `
     -WorkingDirectory "C:\Users\Dell\Projects\win-quant-lab"
 
