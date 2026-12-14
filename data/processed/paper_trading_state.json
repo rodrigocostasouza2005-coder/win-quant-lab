@@ -2,14 +2,14 @@
   "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68",
   "sessao_ativa": true,
   "pausar_novas_entradas": false,
-  "ultimo_erro": "falha ao obter dado intraday: yfinance nao retornou dados intraday para ticker=^BVSP (nome=win, interval=5m, periodo=60d)",
+  "ultimo_erro": null,
   "capital_inicial": 10000.0,
   "capital_atual": 9999.395413899752,
   "capital_dia_inicio": 9999.395413899752,
-  "data_sessao_dia": "2026-12-10",
+  "data_sessao_dia": "2026-12-14",
   "posicao_aberta": null,
-  "ultimo_candle_processado": "2026-12-10T16:20:00-03:00",
-  "ultima_atualizacao_contexto": "2026-12-10T19:25:15.779952+00:00",
+  "ultimo_candle_processado": "2026-12-11T16:55:00-03:00",
+  "ultima_atualizacao_contexto": "2026-12-14T13:13:22.012596+00:00",
   "contexto_cache": {
     "risk_appetite": "risk-off",
     "confidence": 0.8,
@@ -92,24 +92,24 @@
   "leitura_win_cache": {
     "nome": "win",
     "ticker": "^BVSP",
-    "data_referencia": "2026-12-10",
-    "trend": "neutro",
-    "momentum_valor": -0.02592058779830042,
+    "data_referencia": "2026-12-11",
+    "trend": "alta",
+    "momentum_valor": -0.009537214436683428,
     "momentum_categoria": "neutro",
     "vol_regime": "baixa",
-    "vol_percentil": 0.14087301587301587,
+    "vol_percentil": 0.021825396825396824,
     "anomaly_flag": false,
-    "anomaly_zscore": -0.7240340177780733,
-    "strength": -0.29967721409461956
+    "anomaly_zscore": 0.08124107981461748,
+    "strength": 0.2869682674638874
   },
   "estado_risco": {
     "perdas_consecutivas": 2,
     "perda_do_dia": 0.0,
     "bloqueado_no_dia": false,
     "dias_bloqueio_restantes": 0,
-    "ultima_data_processada": "2026-12-10"
+    "ultima_data_processada": "2026-12-14"
   },
   "barras_cooldown_restantes": 0,
   "n_trades_sessao": 2,
-  "status_exibicao": "ERROR"
+  "status_exibicao": "RUNNING"
 }
