@@ -66,15 +66,17 @@ exigir_volume=False)` -- Volume do proxy ^BVSP e SEMPRE ZERO em dado
 intraday via yfinance (auditoria secao 2.2). Cada sinal gerado documenta
 isso explicitamente no proprio `motivo`.
 
-## Gate de proveniencia de dados (missao 2026-11-30)
+## Proveniencia de dados (missao 2026-11-30, gate removido em 2026-12-14)
 
-`tick()` so abre NOVA posicao se `engine.data_provenance.classificar_fonte_win_atual()`
-retornar `status` REAL ou DELAYED. Hoje isso SEMPRE bloqueia (o projeto
-usa `^BVSP` como PROXY, nunca REAL) -- ver
-`docs/decisao_fonte_dados_win_2026-11-30.md`. Posicoes JA abertas
-continuam sendo geridas normalmente (stop, tempo maximo, fechamento de
-pregao) -- o gate protege SO a abertura de posicao nova, nunca a gestao
-de uma posicao existente.
+Ate 2026-12-14, `tick()` so abria NOVA posicao se
+`engine.data_provenance.classificar_fonte_win_atual()` retornasse `status`
+REAL ou DELAYED -- o que SEMPRE bloqueava, porque o projeto usa `^BVSP`
+como PROXY do WIN, nunca REAL (ver `docs/decisao_fonte_dados_win_2026-11-30.md`).
+Rodrigo decidiu reverter esse bloqueio (ver
+`docs/decisao_reverter_bloqueio_proxy_2026-12-14.md`): aceita operar com
+`^BVSP` como substituto do WIN. `classificar_fonte_win_atual()` continua
+sendo chamada e seu `status` continua indo pro evento/posicao de cada
+entrada -- so o BLOQUEIO foi removido, a transparencia sobre a fonte nao.
 """
 
 from __future__ import annotations
@@ -98,7 +100,7 @@ from agents.strategy import EstrategiaBreakoutFalseBreakout
 from agents.win_agent import WinAgent
 from engine.backtest import CUSTO_FIXO_PONTOS, MERCADOS_GLOBAIS, SLIPPAGE_PONTOS
 from engine.data_loader import TICKERS, load_all
-from engine.data_provenance import DataStatus, classificar_fonte_win_atual
+from engine.data_provenance import classificar_fonte_win_atual
 from engine.execution import simular_fechamento
 from engine.intraday_data_source import INTERVAL_PADRAO, PERIODO_PADRAO, YFinanceIntradaySource
 from engine.market_calendar import status_mercado
@@ -705,24 +707,18 @@ def tick(
                         justificativa=decisao.justificativa,
                     )
 
-                    # Gate de proveniencia de dados (missao 2026-11-30 --
-                    # docs/decisao_fonte_dados_win_2026-11-30.md): abertura de
-                    # NOVA posicao exige fonte REAL/DELAYED do WIN. Hoje o
-                    # projeto usa ^BVSP como PROXY -- classificar_fonte_win_atual()
-                    # SEMPRE retorna PROXY (ver engine/data_provenance.py) --
-                    # entao novas entradas ficam estruturalmente bloqueadas
-                    # enquanto nao houver fonte real plugada. Posicoes JA
-                    # abertas continuam sendo geridas normalmente (este gate
-                    # so protege o bloco de ABERTURA, nunca a gestao de saida
-                    # acima, que roda independente disto).
+                    # Proveniencia de dados (missao 2026-11-30, gate de
+                    # bloqueio removido em 2026-12-14 -- ver
+                    # docs/decisao_reverter_bloqueio_proxy_2026-12-14.md).
+                    # classificar_fonte_win_atual() continua sendo chamada e
+                    # seu status vai pro evento/posicao de cada entrada --
+                    # so deixou de IMPEDIR a abertura.
                     provenancia_win = classificar_fonte_win_atual()
-                    fonte_bloqueada = provenancia_win.status not in (DataStatus.REAL, DataStatus.DELAYED)
 
                     pode_abrir = (
                         decisao.acao in ("comprar", "vender")
                         and not estado.pausar_novas_entradas
                         and estado.barras_cooldown_restantes == 0
-                        and not fonte_bloqueada
                     )
                     if pode_abrir:
                         preco_entrada = float(df_win["Close"].iloc[-1])
@@ -754,19 +750,16 @@ def tick(
                             "pnl_nao_realizado": 0.0,
                             "barras_desde_entrada": 0,
                             "historico_modificacoes": [f"aberta em {nova_posicao.data_entrada}"],
+                            "fonte_dados_provenancia": provenancia_win.status.value,
                         }
                         _registrar_evento(
                             "entrada_executada",
-                            f"{decisao.direcao} @ {preco_entrada:.0f}, stop {nova_posicao.nivel_stop:.0f}",
+                            f"{decisao.direcao} @ {preco_entrada:.0f}, stop {nova_posicao.nivel_stop:.0f} "
+                            f"(fonte do WIN: {provenancia_win.status.value})",
                             sessao_id=estado.sessao_id,
                         )
                     elif decisao.acao in ("comprar", "vender") and not pode_abrir:
-                        if fonte_bloqueada:
-                            motivo_bloqueio = (
-                                f"fonte de dados do WIN e {provenancia_win.status.value} "
-                                "-- bloqueado por seguranca de dados"
-                            )
-                        elif estado.pausar_novas_entradas:
+                        if estado.pausar_novas_entradas:
                             motivo_bloqueio = "novas entradas pausadas"
                         else:
                             motivo_bloqueio = f"cooldown ativo ({estado.barras_cooldown_restantes} barra(s) restante(s))"

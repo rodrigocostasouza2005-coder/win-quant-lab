@@ -204,15 +204,17 @@ def test_sinal_gerado_documenta_volume_desativado(tmp_path, monkeypatch):
     assert "DESATIVADO" in analise[0]["detalhe"]
 
 
-# --- Gate de proveniencia de dados (missao 2026-11-30) ---
+# --- Proveniencia de dados (missao 2026-11-30, gate removido 2026-12-14) ---
 
 
-def test_entrada_bloqueada_quando_fonte_de_dados_e_proxy(tmp_path, monkeypatch):
+def test_entrada_executada_mesmo_com_fonte_proxy(tmp_path, monkeypatch):
     # NAO chama _destravar_fonte_de_dados -- usa o
     # classificar_fonte_win_atual() REAL do projeto, que hoje SEMPRE
-    # retorna PROXY (ver tests/test_data_provenance.py). Trava a garantia
-    # central do item 3 da missao: sem fonte real, nenhuma posicao nova
-    # pode abrir, mesmo com um sinal de rompimento genuino.
+    # retorna PROXY (ver tests/test_data_provenance.py). Ate 2026-12-14
+    # isso bloqueava a entrada; Rodrigo decidiu reverter o bloqueio (ver
+    # docs/decisao_reverter_bloqueio_proxy_2026-12-14.md) -- a entrada
+    # agora e executada, mas o status PROXY continua registrado no evento
+    # e na posicao, pra nao virar algo implicito.
     _iniciar(tmp_path, monkeypatch)
     df = _barras_quietas(25)
     df = _concat_barra(df, close=110.0, high=110.5, low=109.5)  # mesmo setup de test_abre_posicao_long_em_rompimento_de_alta
@@ -220,35 +222,35 @@ def test_entrada_bloqueada_quando_fonte_de_dados_e_proxy(tmp_path, monkeypatch):
 
     resultado = ptem.tick(agora=_agora_mercado_aberto(), intraday_source=fonte, daily_loader=_daily_loader_fake, pular_lock=True)
 
-    assert resultado["posicao_aberta"] is False
+    assert resultado["posicao_aberta"] is True
     estado = ptem._ler_estado()
-    assert estado.posicao_aberta is None
-    assert ptem.ler_trades() == []
+    assert estado.posicao_aberta is not None
+    assert estado.posicao_aberta["fonte_dados_provenancia"] == "PROXY"
 
     eventos = ptem.ler_eventos()
-    bloqueios = [e for e in eventos if e["tipo"] == "entrada_bloqueada"]
-    assert len(bloqueios) == 1
-    assert "PROXY" in bloqueios[0]["detalhe"]
-    assert "seguranca de dados" in bloqueios[0]["detalhe"]
-    assert not any(e["tipo"] == "entrada_executada" for e in eventos)
+    assert not any(e["tipo"] == "entrada_bloqueada" for e in eventos)
+    executadas = [e for e in eventos if e["tipo"] == "entrada_executada"]
+    assert len(executadas) == 1
+    assert "PROXY" in executadas[0]["detalhe"]
 
 
 def test_entrada_permitida_quando_fonte_de_dados_e_real(tmp_path, monkeypatch):
-    # Contraprova de test_entrada_bloqueada_quando_fonte_de_dados_e_proxy:
-    # com o MESMO setup, status REAL destrava a abertura -- prova que o
-    # gate (e so o gate) e a diferenca entre os 2 testes.
+    # Com fonte REAL (monkeypatch), a entrada tambem e executada -- status
+    # da fonte nunca bloqueia abertura, so fica registrado na posicao.
     fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
     estado = ptem._ler_estado()
     assert estado.posicao_aberta is not None
+    assert estado.posicao_aberta["fonte_dados_provenancia"] == "REAL"
 
 
-def test_gate_de_fonte_nao_afeta_gestao_de_posicao_ja_aberta(tmp_path, monkeypatch):
+def test_provenancia_de_fonte_nao_afeta_gestao_de_posicao_ja_aberta(tmp_path, monkeypatch):
     # Posicao aberta com fonte REAL; depois a fonte "piora" para PROXY
     # (volta ao classificar_fonte_win_atual REAL do projeto, que sempre
-    # retorna PROXY) -- stop continua sendo avaliado normalmente, o gate
-    # so protege ABERTURA de posicao nova. NAO usa monkeypatch.undo()
-    # (desfaria tambem o isolamento de arquivos de _isolar, arriscando
-    # ler/escrever em dado real) -- so repatcheia a funcao especifica.
+    # retorna PROXY) -- stop continua sendo avaliado normalmente, a
+    # proveniencia nunca afetou a gestao de posicao ja aberta (so o
+    # registro de entradas novas). NAO usa monkeypatch.undo() (desfaria
+    # tambem o isolamento de arquivos de _isolar, arriscando ler/escrever
+    # em dado real) -- so repatcheia a funcao especifica.
     fonte, df = _abrir_posicao_long(tmp_path, monkeypatch)
     from engine.data_provenance import classificar_fonte_win_atual as _classificar_fonte_real
     monkeypatch.setattr(ptem, "classificar_fonte_win_atual", _classificar_fonte_real)

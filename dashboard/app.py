@@ -265,8 +265,9 @@ with aba_paper_trading:
         if pv.status.value == "PROXY":
             st.warning(
                 "Fonte classificada como PROXY -- `^BVSP` (Ibovespa a vista), NAO o contrato futuro WIN. "
-                "Isto bloqueia novas entradas se o status nao for REAL/DELAYED "
-                "(ver `engine/paper_trading_engine.py`, uso de `classificar_fonte_win_atual()`)."
+                "Novas entradas abrem normalmente mesmo assim (decisao do Rodrigo em 2026-12-14, ver "
+                "`docs/decisao_reverter_bloqueio_proxy_2026-12-14.md`) -- os resultados do paper trading "
+                "nao validam a estrategia no contrato real, so no proxy."
             )
 
     with st.expander("Saude do motor (health check)", expanded=False):
