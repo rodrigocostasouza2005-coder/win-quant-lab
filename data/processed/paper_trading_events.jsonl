@@ -1604,3 +1604,5 @@
 {"timestamp": "2026-12-15T19:40:04.383927+00:00", "tipo": "analise_agente_win", "detalhe": "sem rompimento valido", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68", "setup": "nenhum"}
 {"timestamp": "2026-12-15T19:45:07.297443+00:00", "tipo": "atualizacao_mercado", "detalhe": "novo candle WIN intraday em 2026-12-15T16:30:00-03:00", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
 {"timestamp": "2026-12-15T19:45:07.300126+00:00", "tipo": "analise_agente_win", "detalhe": "sem rompimento valido", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68", "setup": "nenhum"}
+{"timestamp": "2026-12-15T19:50:08.263978+00:00", "tipo": "atualizacao_mercado", "detalhe": "novo candle WIN intraday em 2026-12-15T16:35:00-03:00", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
+{"timestamp": "2026-12-15T19:50:08.266197+00:00", "tipo": "analise_agente_win", "detalhe": "sem rompimento valido", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68", "setup": "nenhum"}
