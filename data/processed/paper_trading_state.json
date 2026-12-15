@@ -2,13 +2,13 @@
   "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68",
   "sessao_ativa": true,
   "pausar_novas_entradas": false,
-  "ultimo_erro": "falha ao obter dado intraday: yfinance nao retornou dados intraday para ticker=^BVSP (nome=win, interval=5m, periodo=60d)",
+  "ultimo_erro": null,
   "capital_inicial": 10000.0,
   "capital_atual": 9999.357183812894,
   "capital_dia_inicio": 9999.357183812894,
   "data_sessao_dia": "2026-12-15",
   "posicao_aberta": null,
-  "ultimo_candle_processado": "2026-12-15T13:35:00-03:00",
+  "ultimo_candle_processado": "2026-12-15T13:45:00-03:00",
   "ultima_atualizacao_contexto": "2026-12-15T16:33:46.584484+00:00",
   "contexto_cache": {
     "risk_appetite": "risk-off",
@@ -94,13 +94,13 @@
     "ticker": "^BVSP",
     "data_referencia": "2026-12-15",
     "trend": "neutro",
-    "momentum_valor": 0.0008886569250021736,
+    "momentum_valor": 0.07324159916275441,
     "momentum_categoria": "neutro",
     "vol_regime": "baixa",
-    "vol_percentil": 0.25595238095238093,
+    "vol_percentil": 0.2857142857142857,
     "anomaly_flag": false,
-    "anomaly_zscore": -0.20237878915115726,
-    "strength": -0.4094114026929225
+    "anomaly_zscore": 0.2224287050035047,
+    "strength": -0.35132128406143903
   },
   "estado_risco": {
     "perdas_consecutivas": 3,
@@ -111,5 +111,5 @@
   },
   "barras_cooldown_restantes": 0,
   "n_trades_sessao": 3,
-  "status_exibicao": "ERROR"
+  "status_exibicao": "RUNNING"
 }
