@@ -1712,3 +1712,4 @@
 {"timestamp": "2026-12-17T19:55:03.205539+00:00", "tipo": "atualizacao_mercado", "detalhe": "novo candle WIN intraday em 2026-12-17T16:40:00-03:00", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
 {"timestamp": "2026-12-17T19:55:03.206616+00:00", "tipo": "analise_agente_win", "detalhe": "sem rompimento valido", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68", "setup": "nenhum"}
 {"timestamp": "2026-12-17T20:00:03.419421+00:00", "tipo": "mercado_fechado", "detalhe": "depois do fechamento (17:00:00)", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
+{"timestamp": "2026-12-17T20:00:17.164017+00:00", "tipo": "mercado_fechado", "detalhe": "depois do fechamento (17:00:00)", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
