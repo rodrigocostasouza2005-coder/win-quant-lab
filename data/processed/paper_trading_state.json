@@ -7,8 +7,35 @@
   "capital_atual": 9999.357183812894,
   "capital_dia_inicio": 9999.357183812894,
   "data_sessao_dia": "2026-12-17",
-  "posicao_aberta": null,
-  "ultimo_candle_processado": "2026-12-17T14:55:00-03:00",
+  "posicao_aberta": {
+    "id": "2ebc6dc7-d03d-4a92-80e2-cb1e02b27eb5",
+    "estrategia": "breakout_false_breakout_intraday",
+    "agente_origem": "WinAgent",
+    "direcao": "venda",
+    "direcao_num": -1,
+    "data_entrada": "2026-12-17",
+    "data_entrada_ts": "2026-12-17T15:00:00-03:00",
+    "preco_entrada": 164988.984375,
+    "quantidade_simulada": 1,
+    "tamanho_fracao_capital": 0.01,
+    "nivel_stop_inicial": 165195.11160714287,
+    "nivel_stop_atual": 165195.11160714287,
+    "atr_referencia": 103.06361607143481,
+    "motivo_entrada": "breakout_baixa (filtro de volume DESATIVADO -- dado de volume indisponivel/nao confiavel neste modo); direcao (venda) alinhada ao contexto global (risk-off)",
+    "justificativa_comite": [
+      "Contexto: risk-off com confianca 0.80",
+      "WIN: breakout_baixa (venda) detectado, confirma o contexto global (confianca do sinal=0.80). breakout_baixa (filtro de volume DESATIVADO -- dado de volume indisponivel/nao confiavel neste modo); direcao (venda) alinhada ao contexto global (risk-off)",
+      "Risco: aprovado, tamanho 1.0% do capital. aprovado, risco fixo de 1.0% do capital",
+      "Comite: acao final = vender (venda), confianca consolidada 0.72"
+    ],
+    "pnl_nao_realizado": 0.0,
+    "barras_desde_entrada": 0,
+    "historico_modificacoes": [
+      "aberta em 2026-12-17"
+    ],
+    "fonte_dados_provenancia": "PROXY"
+  },
+  "ultimo_candle_processado": "2026-12-17T15:00:00-03:00",
   "ultima_atualizacao_contexto": "2026-12-17T17:50:10.698953+00:00",
   "contexto_cache": {
     "risk_appetite": "risk-off",
@@ -94,13 +121,13 @@
     "ticker": "^BVSP",
     "data_referencia": "2026-12-17",
     "trend": "neutro",
-    "momentum_valor": -0.108159245346795,
+    "momentum_valor": -0.1219992862408037,
     "momentum_categoria": "neutro",
     "vol_regime": "baixa",
-    "vol_percentil": 0.06944444444444445,
+    "vol_percentil": 0.07142857142857142,
     "anomaly_flag": false,
-    "anomaly_zscore": 0.3534373671073028,
-    "strength": -0.17176709399617132
+    "anomaly_zscore": -0.3518349234041026,
+    "strength": -0.2090759375757933
   },
   "estado_risco": {
     "perdas_consecutivas": 3,
