@@ -4,39 +4,11 @@
   "pausar_novas_entradas": false,
   "ultimo_erro": null,
   "capital_inicial": 10000.0,
-  "capital_atual": 9999.357183812894,
+  "capital_atual": 9999.254143784638,
   "capital_dia_inicio": 9999.357183812894,
   "data_sessao_dia": "2026-12-17",
-  "posicao_aberta": {
-    "id": "2ebc6dc7-d03d-4a92-80e2-cb1e02b27eb5",
-    "estrategia": "breakout_false_breakout_intraday",
-    "agente_origem": "WinAgent",
-    "direcao": "venda",
-    "direcao_num": -1,
-    "data_entrada": "2026-12-17",
-    "data_entrada_ts": "2026-12-17T15:00:00-03:00",
-    "preco_entrada": 164988.984375,
-    "quantidade_simulada": 1,
-    "tamanho_fracao_capital": 0.01,
-    "nivel_stop_inicial": 165195.11160714287,
-    "nivel_stop_atual": 165195.11160714287,
-    "atr_referencia": 103.06361607143481,
-    "motivo_entrada": "breakout_baixa (filtro de volume DESATIVADO -- dado de volume indisponivel/nao confiavel neste modo); direcao (venda) alinhada ao contexto global (risk-off)",
-    "justificativa_comite": [
-      "Contexto: risk-off com confianca 0.80",
-      "WIN: breakout_baixa (venda) detectado, confirma o contexto global (confianca do sinal=0.80). breakout_baixa (filtro de volume DESATIVADO -- dado de volume indisponivel/nao confiavel neste modo); direcao (venda) alinhada ao contexto global (risk-off)",
-      "Risco: aprovado, tamanho 1.0% do capital. aprovado, risco fixo de 1.0% do capital",
-      "Comite: acao final = vender (venda), confianca consolidada 0.72"
-    ],
-    "pnl_nao_realizado": -0.08261384123805963,
-    "barras_desde_entrada": 11,
-    "historico_modificacoes": [
-      "aberta em 2026-12-17"
-    ],
-    "fonte_dados_provenancia": "PROXY",
-    "preco_atual": 165125.296875
-  },
-  "ultimo_candle_processado": "2026-12-17T15:55:00-03:00",
+  "posicao_aberta": null,
+  "ultimo_candle_processado": "2026-12-17T16:00:00-03:00",
   "ultima_atualizacao_contexto": "2026-12-17T19:00:04.380249+00:00",
   "contexto_cache": {
     "risk_appetite": "risk-off",
@@ -122,22 +94,22 @@
     "ticker": "^BVSP",
     "data_referencia": "2026-12-17",
     "trend": "neutro",
-    "momentum_valor": 0.06825233403002784,
+    "momentum_valor": 0.01538592265668548,
     "momentum_categoria": "neutro",
     "vol_regime": "baixa",
-    "vol_percentil": 0.11507936507936507,
+    "vol_percentil": 0.15476190476190477,
     "anomaly_flag": false,
-    "anomaly_zscore": 0.1188343607544703,
-    "strength": -0.007102494668806246
+    "anomaly_zscore": -0.8147195324984693,
+    "strength": -0.010810505448354126
   },
   "estado_risco": {
-    "perdas_consecutivas": 3,
-    "perda_do_dia": 0.0,
-    "bloqueado_no_dia": false,
-    "dias_bloqueio_restantes": 0,
+    "perdas_consecutivas": 4,
+    "perda_do_dia": 1.030400282566858e-05,
+    "bloqueado_no_dia": true,
+    "dias_bloqueio_restantes": 1,
     "ultima_data_processada": "2026-12-17"
   },
-  "barras_cooldown_restantes": 0,
-  "n_trades_sessao": 3,
+  "barras_cooldown_restantes": 1,
+  "n_trades_sessao": 4,
   "status_exibicao": "RUNNING"
 }
