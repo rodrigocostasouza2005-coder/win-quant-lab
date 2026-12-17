@@ -28,12 +28,13 @@
       "Risco: aprovado, tamanho 1.0% do capital. aprovado, risco fixo de 1.0% do capital",
       "Comite: acao final = vender (venda), confianca consolidada 0.72"
     ],
-    "pnl_nao_realizado": 0.0,
+    "pnl_nao_realizado": -0.0,
     "barras_desde_entrada": 0,
     "historico_modificacoes": [
       "aberta em 2026-12-17"
     ],
-    "fonte_dados_provenancia": "PROXY"
+    "fonte_dados_provenancia": "PROXY",
+    "preco_atual": 164988.984375
   },
   "ultimo_candle_processado": "2026-12-17T15:00:00-03:00",
   "ultima_atualizacao_contexto": "2026-12-17T17:50:10.698953+00:00",
