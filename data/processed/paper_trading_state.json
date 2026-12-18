@@ -2,114 +2,114 @@
   "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68",
   "sessao_ativa": true,
   "pausar_novas_entradas": false,
-  "ultimo_erro": "falha ao obter dado intraday: yfinance nao retornou dados intraday para ticker=^BVSP (nome=win, interval=5m, periodo=60d)",
+  "ultimo_erro": null,
   "capital_inicial": 10000.0,
   "capital_atual": 9999.254143784638,
   "capital_dia_inicio": 9999.254143784638,
   "data_sessao_dia": "2026-12-18",
   "posicao_aberta": null,
-  "ultimo_candle_processado": "2026-12-17T16:40:00-03:00",
-  "ultima_atualizacao_contexto": "2026-12-17T19:35:07.757850+00:00",
+  "ultimo_candle_processado": "2026-12-18T10:35:00-03:00",
+  "ultima_atualizacao_contexto": "2026-12-18T13:51:44.260197+00:00",
   "contexto_cache": {
     "risk_appetite": "risk-off",
     "confidence": 0.8,
     "divergences": [],
     "detalhes": [
-      "sp500: tendencia=baixa, momentum=forte_baixa (-5.77%), vol=alta, forca=-6.03",
-      "nasdaq: tendencia=baixa, momentum=forte_baixa (-5.02%), vol=alta, forca=-4.96",
-      "bitcoin: tendencia=baixa, momentum=forte_baixa (-5.39%), vol=alta, forca=-31.16",
-      "ouro: tendencia=baixa, momentum=neutro (-0.05%), vol=alta, forca=-5.86",
-      "petroleo: tendencia=baixa, momentum=forte_baixa (-9.40%), vol=normal, forca=-9.41"
+      "sp500: tendencia=baixa, momentum=baixa (-2.83%), vol=alta, forca=-2.77",
+      "nasdaq: tendencia=baixa, momentum=baixa (-1.42%), vol=alta, forca=-1.39",
+      "bitcoin: tendencia=baixa, momentum=forte_baixa (-3.03%), vol=alta, forca=-26.94",
+      "ouro: tendencia=baixa, momentum=baixa (-1.34%), vol=alta, forca=-1.60",
+      "petroleo: tendencia=baixa, momentum=forte_baixa (-4.43%), vol=normal, forca=-4.21"
     ]
   },
   "leituras_mercado_cache": {
     "sp500": {
       "nome": "sp500",
       "ticker": "^GSPC",
-      "data_referencia": "2026-12-16",
+      "data_referencia": "2026-12-17",
       "trend": "baixa",
-      "momentum_valor": -5.7717159109051615,
-      "momentum_categoria": "forte_baixa",
+      "momentum_valor": -2.8271732217030277,
+      "momentum_categoria": "baixa",
       "vol_regime": "alta",
-      "vol_percentil": 0.9365079365079365,
+      "vol_percentil": 0.9384920634920635,
       "anomaly_flag": false,
-      "anomaly_zscore": 0.8720150593135848,
-      "strength": -6.0283129777260775
+      "anomaly_zscore": 1.941462566516254,
+      "strength": -2.7695785465750165
     },
     "nasdaq": {
       "nome": "nasdaq",
       "ticker": "^IXIC",
-      "data_referencia": "2026-12-16",
+      "data_referencia": "2026-12-17",
       "trend": "baixa",
-      "momentum_valor": -5.024550318243993,
-      "momentum_categoria": "forte_baixa",
+      "momentum_valor": -1.424306591107738,
+      "momentum_categoria": "baixa",
       "vol_regime": "alta",
-      "vol_percentil": 0.9345238095238095,
+      "vol_percentil": 0.9444444444444444,
       "anomaly_flag": false,
-      "anomaly_zscore": 0.7341619075243919,
-      "strength": -4.963885014845279
+      "anomaly_zscore": 1.7848764968173831,
+      "strength": -1.3863620976371327
     },
     "bitcoin": {
       "nome": "bitcoin",
       "ticker": "BTC-USD",
-      "data_referencia": "2026-12-16",
+      "data_referencia": "2026-12-17",
       "trend": "baixa",
-      "momentum_valor": -5.394004439640754,
+      "momentum_valor": -3.0255505456446397,
       "momentum_categoria": "forte_baixa",
       "vol_regime": "alta",
-      "vol_percentil": 0.9900793650793651,
+      "vol_percentil": 1.0,
       "anomaly_flag": false,
-      "anomaly_zscore": 0.1336446284479879,
-      "strength": -31.15807966842411
+      "anomaly_zscore": 1.1828265096243913,
+      "strength": -26.935000942128767
     },
     "ouro": {
       "nome": "ouro",
       "ticker": "GC=F",
-      "data_referencia": "2026-12-16",
+      "data_referencia": "2026-12-17",
       "trend": "baixa",
-      "momentum_valor": -0.054355211305878726,
-      "momentum_categoria": "neutro",
+      "momentum_valor": -1.3418508797906625,
+      "momentum_categoria": "baixa",
       "vol_regime": "alta",
-      "vol_percentil": 0.8452380952380952,
+      "vol_percentil": 0.8472222222222222,
       "anomaly_flag": false,
-      "anomaly_zscore": -0.7283904274636073,
-      "strength": -5.858607767229964
+      "anomaly_zscore": 1.1889254171202788,
+      "strength": -1.6010056293052508
     },
     "petroleo": {
       "nome": "petroleo",
       "ticker": "CL=F",
-      "data_referencia": "2026-12-16",
+      "data_referencia": "2026-12-17",
       "trend": "baixa",
-      "momentum_valor": -9.403380280553685,
+      "momentum_valor": -4.433378184815484,
       "momentum_categoria": "forte_baixa",
       "vol_regime": "normal",
-      "vol_percentil": 0.6150793650793651,
+      "vol_percentil": 0.6111111111111112,
       "anomaly_flag": false,
-      "anomaly_zscore": 1.7081982155654454,
-      "strength": -9.410736550919625
+      "anomaly_zscore": 1.310797394632024,
+      "strength": -4.209544655899516
     }
   },
   "leitura_win_cache": {
     "nome": "win",
     "ticker": "^BVSP",
-    "data_referencia": "2026-12-17",
-    "trend": "neutro",
-    "momentum_valor": -0.015050061306309814,
-    "momentum_categoria": "neutro",
-    "vol_regime": "baixa",
-    "vol_percentil": 0.03571428571428571,
+    "data_referencia": "2026-12-18",
+    "trend": "baixa",
+    "momentum_valor": -0.7935404588553019,
+    "momentum_categoria": "baixa",
+    "vol_regime": "normal",
+    "vol_percentil": 0.5873015873015873,
     "anomaly_flag": false,
-    "anomaly_zscore": 0.2809181394918415,
-    "strength": 0.08925394107602985
+    "anomaly_zscore": 1.4534441858398812,
+    "strength": -0.7553042754142186
   },
   "estado_risco": {
     "perdas_consecutivas": 4,
-    "perda_do_dia": 1.030400282566858e-05,
+    "perda_do_dia": 0.0,
     "bloqueado_no_dia": true,
-    "dias_bloqueio_restantes": 1,
-    "ultima_data_processada": "2026-12-17"
+    "dias_bloqueio_restantes": 0,
+    "ultima_data_processada": "2026-12-18"
   },
   "barras_cooldown_restantes": 0,
   "n_trades_sessao": 4,
-  "status_exibicao": "ERROR"
+  "status_exibicao": "RUNNING"
 }
