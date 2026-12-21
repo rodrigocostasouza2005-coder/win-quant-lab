@@ -7,9 +7,36 @@
   "capital_atual": 9999.254143784638,
   "capital_dia_inicio": 9999.254143784638,
   "data_sessao_dia": "2026-12-21",
-  "posicao_aberta": null,
-  "ultimo_candle_processado": "2026-12-21T16:00:00-03:00",
-  "ultima_atualizacao_contexto": "2026-12-21T18:51:57.830746+00:00",
+  "posicao_aberta": {
+    "id": "1b6320e4-7b64-4df5-9bbb-680082d6a9ea",
+    "estrategia": "breakout_false_breakout_intraday",
+    "agente_origem": "WinAgent",
+    "direcao": "compra",
+    "direcao_num": 1,
+    "data_entrada": "2026-12-21",
+    "data_entrada_ts": "2026-12-21T16:05:00-03:00",
+    "preco_entrada": 166979.15625,
+    "quantidade_simulada": 1,
+    "tamanho_fracao_capital": 0.01,
+    "nivel_stop_inicial": 166709.85044642858,
+    "nivel_stop_atual": 166709.85044642858,
+    "atr_referencia": 134.65290178571013,
+    "motivo_entrada": "breakout_alta (filtro de volume DESATIVADO -- dado de volume indisponivel/nao confiavel neste modo); direcao (compra) DIVERGE do contexto global (risk-off) -- confianca reduzida, sinal mantido",
+    "justificativa_comite": [
+      "Contexto: risk-off com confianca 0.80",
+      "WIN: breakout_alta (compra) detectado, diverge de o contexto global (confianca do sinal=0.35). breakout_alta (filtro de volume DESATIVADO -- dado de volume indisponivel/nao confiavel neste modo); direcao (compra) DIVERGE do contexto global (risk-off) -- confianca reduzida, sinal mantido",
+      "Risco: aprovado, tamanho 1.0% do capital. aprovado, risco fixo de 1.0% do capital",
+      "Comite: acao final = comprar (compra), confianca consolidada 0.32"
+    ],
+    "pnl_nao_realizado": 0.0,
+    "barras_desde_entrada": 0,
+    "historico_modificacoes": [
+      "aberta em 2026-12-21"
+    ],
+    "fonte_dados_provenancia": "PROXY"
+  },
+  "ultimo_candle_processado": "2026-12-21T16:05:00-03:00",
+  "ultima_atualizacao_contexto": "2026-12-21T19:24:12.274549+00:00",
   "contexto_cache": {
     "risk_appetite": "risk-off",
     "confidence": 0.8,
@@ -94,13 +121,13 @@
     "ticker": "^BVSP",
     "data_referencia": "2026-12-21",
     "trend": "neutro",
-    "momentum_valor": 0.08864642942085776,
+    "momentum_valor": 0.33979701940083373,
     "momentum_categoria": "neutro",
     "vol_regime": "baixa",
-    "vol_percentil": 0.25793650793650796,
+    "vol_percentil": 0.30952380952380953,
     "anomaly_flag": false,
-    "anomaly_zscore": 0.12049014625538272,
-    "strength": 0.01945453664743531
+    "anomaly_zscore": 1.2650440102253568,
+    "strength": 0.15408717604224811
   },
   "estado_risco": {
     "perdas_consecutivas": 4,
