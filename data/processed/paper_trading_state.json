@@ -28,13 +28,13 @@
       "Risco: aprovado, tamanho 1.0% do capital. aprovado, risco fixo de 1.0% do capital",
       "Comite: acao final = comprar (compra), confianca consolidada 0.32"
     ],
-    "pnl_nao_realizado": 0.007850319479092274,
+    "pnl_nao_realizado": 0.035115910613865674,
     "barras_desde_entrada": 5,
     "historico_modificacoes": [
       "aberta em 2026-12-21"
     ],
     "fonte_dados_provenancia": "PROXY",
-    "preco_atual": 166992.265625
+    "preco_atual": 167037.796875
   },
   "ultimo_candle_processado": "2026-12-21T16:30:00-03:00",
   "ultima_atualizacao_contexto": "2026-12-21T19:24:12.274549+00:00",
@@ -122,13 +122,13 @@
     "ticker": "^BVSP",
     "data_referencia": "2026-12-21",
     "trend": "neutro",
-    "momentum_valor": 0.21374233335926807,
+    "momentum_valor": 0.24106609556191483,
     "momentum_categoria": "neutro",
     "vol_regime": "baixa",
     "vol_percentil": 0.2996031746031746,
     "anomaly_flag": false,
-    "anomaly_zscore": 0.08652240882730768,
-    "strength": 0.27157179760387246
+    "anomaly_zscore": 0.5228311773617423,
+    "strength": 0.29889669304027194
   },
   "estado_risco": {
     "perdas_consecutivas": 4,
