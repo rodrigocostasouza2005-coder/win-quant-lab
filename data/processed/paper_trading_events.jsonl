@@ -1860,3 +1860,4 @@
 {"timestamp": "2026-12-21T19:55:23.295776+00:00", "tipo": "contexto_atualizado", "detalhe": "Contexto global: risk-off (confianca=0.80)", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
 {"timestamp": "2026-12-21T20:01:44.347001+00:00", "tipo": "saida_executada", "detalhe": "compra fechada por fechamento_pregao: +0.42", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68", "trade_id": "1b6320e4-7b64-4df5-9bbb-680082d6a9ea"}
 {"timestamp": "2026-12-21T20:01:44.408877+00:00", "tipo": "mercado_fechado", "detalhe": "depois do fechamento (17:00:00)", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
+{"timestamp": "2026-12-21T20:07:02.391295+00:00", "tipo": "mercado_fechado", "detalhe": "depois do fechamento (17:00:00)", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
