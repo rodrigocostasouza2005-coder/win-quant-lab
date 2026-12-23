@@ -1922,3 +1922,4 @@
 {"timestamp": "2026-12-23T01:20:04.648924+00:00", "tipo": "mercado_fechado", "detalhe": "depois do fechamento (17:00:00)", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
 {"timestamp": "2026-12-23T01:25:04.690277+00:00", "tipo": "mercado_fechado", "detalhe": "depois do fechamento (17:00:00)", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
 {"timestamp": "2026-12-23T01:30:04.754016+00:00", "tipo": "mercado_fechado", "detalhe": "depois do fechamento (17:00:00)", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
+{"timestamp": "2026-12-23T01:35:04.628490+00:00", "tipo": "mercado_fechado", "detalhe": "depois do fechamento (17:00:00)", "sessao_id": "253e0cdc-ad0f-4ee6-ba00-3e52bc96fe68"}
