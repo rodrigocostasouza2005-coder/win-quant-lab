@@ -33,7 +33,8 @@
     "historico_modificacoes": [
       "aberta em 2026-12-22"
     ],
-    "fonte_dados_provenancia": "PROXY"
+    "fonte_dados_provenancia": "PROXY",
+    "preco_atual": 165797.09375
   },
   "ultimo_candle_processado": "2026-12-22T16:55:00-03:00",
   "ultima_atualizacao_contexto": "2026-12-23T13:00:24.882589+00:00",
