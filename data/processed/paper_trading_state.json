@@ -7,8 +7,35 @@
   "capital_atual": 9999.69306558117,
   "capital_dia_inicio": 9999.66969609537,
   "data_sessao_dia": "2026-12-23",
-  "posicao_aberta": null,
-  "ultimo_candle_processado": "2026-12-23T14:40:00-03:00",
+  "posicao_aberta": {
+    "id": "17ff3817-7d31-468b-94fa-132a9459f7ca",
+    "estrategia": "breakout_false_breakout_intraday",
+    "agente_origem": "WinAgent",
+    "direcao": "compra",
+    "direcao_num": 1,
+    "data_entrada": "2026-12-23",
+    "data_entrada_ts": "2026-12-23T14:45:00-03:00",
+    "preco_entrada": 167073.859375,
+    "quantidade_simulada": 1,
+    "tamanho_fracao_capital": 0.01,
+    "nivel_stop_inicial": 166846.53794642858,
+    "nivel_stop_atual": 166846.53794642858,
+    "atr_referencia": 113.66071428571013,
+    "motivo_entrada": "breakout_alta (filtro de volume DESATIVADO -- dado de volume indisponivel/nao confiavel neste modo); direcao (compra) DIVERGE do contexto global (risk-off) -- confianca reduzida, sinal mantido",
+    "justificativa_comite": [
+      "Contexto: risk-off com confianca 0.80",
+      "WIN: breakout_alta (compra) detectado, diverge de o contexto global (confianca do sinal=0.35). breakout_alta (filtro de volume DESATIVADO -- dado de volume indisponivel/nao confiavel neste modo); direcao (compra) DIVERGE do contexto global (risk-off) -- confianca reduzida, sinal mantido",
+      "Risco: aprovado, tamanho 1.0% do capital. aprovado, risco fixo de 1.0% do capital",
+      "Comite: acao final = comprar (compra), confianca consolidada 0.32"
+    ],
+    "pnl_nao_realizado": 0.0,
+    "barras_desde_entrada": 0,
+    "historico_modificacoes": [
+      "aberta em 2026-12-23"
+    ],
+    "fonte_dados_provenancia": "PROXY"
+  },
+  "ultimo_candle_processado": "2026-12-23T14:45:00-03:00",
   "ultima_atualizacao_contexto": "2026-12-23T17:50:09.099245+00:00",
   "contexto_cache": {
     "risk_appetite": "risk-off",
@@ -94,13 +121,13 @@
     "ticker": "^BVSP",
     "data_referencia": "2026-12-23",
     "trend": "alta",
-    "momentum_valor": 0.1233974384510228,
+    "momentum_valor": 0.2384767337302529,
     "momentum_categoria": "neutro",
-    "vol_regime": "normal",
-    "vol_percentil": 0.3888888888888889,
+    "vol_regime": "baixa",
+    "vol_percentil": 0.22420634920634921,
     "anomaly_flag": false,
-    "anomaly_zscore": -0.13953285114638858,
-    "strength": 0.38240029053722474
+    "anomaly_zscore": 0.17295454251670647,
+    "strength": 0.28982528284640796
   },
   "estado_risco": {
     "perdas_consecutivas": 0,
